@@ -1,6 +1,7 @@
 import type { RedactionBox, WatermarkConfig } from '../types';
 import { inspectImageMetadata, type MetadataInspection } from './metadataEngine';
 import { runLocalOcrScan } from './ocrEngine';
+import { detectVisualCodesAndFaces } from './visionDetectEngine';
 import { loadImageFromFile, renderProtectedImage } from './redactionEngine';
 
 export type ScoreGrade = 'A+' | 'A' | 'B' | 'C' | 'D' | 'F';
@@ -110,6 +111,30 @@ export function computeScoreFromFindings(
         deduction: ded,
         severity: 'high',
       });
+    } else if (lbl.includes('QR') || lbl.includes('BARCODE')) {
+      const ded = 26;
+      score -= ded;
+      issues.push({
+        id: `ocr-${lbl}`,
+        category: 'OCR_ID',
+        titleEn: `${lbl === 'QR CODE' ? 'QR Code' : 'Barcode'} Exposed (${count})`,
+        titleVi: `Lộ ${lbl === 'QR CODE' ? 'mã QR' : 'mã vạch'} trong ảnh (${count})`,
+        detail: `${count} scannable code(s) detected locally`,
+        deduction: ded,
+        severity: 'high',
+      });
+    } else if (lbl.includes('FACE')) {
+      const ded = 15;
+      score -= ded;
+      issues.push({
+        id: `ocr-${lbl}`,
+        category: 'OCR_OTHER',
+        titleEn: `Face Visible (${count})`,
+        titleVi: `Khuôn mặt hiển thị trong ảnh (${count})`,
+        detail: `${count} face region(s) detected locally`,
+        deduction: ded,
+        severity: 'medium',
+      });
     } else if (lbl.includes('CARD') || lbl.includes('ACCT')) {
       const ded = 25;
       score -= ded;
@@ -196,7 +221,11 @@ export async function auditPhotoPrivacy(
   const metadata = await inspectImageMetadata(file);
   onProgress?.(35);
 
-  let suggestedBoxes: RedactionBox[] = [];
+  // Always run fast (< 100ms) local QR/Barcode/Face vision detection
+  const visionBoxes = await detectVisualCodesAndFaces(imgEl);
+  onProgress?.(45);
+
+  let ocrBoxes: RedactionBox[] = [];
   let totalWordsScanned = 0;
   let ocrRan = false;
 
@@ -206,13 +235,13 @@ export async function auditPhotoPrivacy(
         file,
         imgEl.naturalWidth,
         imgEl.naturalHeight,
-        (pct) => onProgress?.(35 + Math.round(pct * 0.6))
+        (pct) => onProgress?.(45 + Math.round(pct * 0.5))
       );
       const timeoutPromise = new Promise<never>((_, reject) =>
         setTimeout(() => reject(new Error('OCR_TIMEOUT')), 15000)
       );
       const ocr = await Promise.race([ocrPromise, timeoutPromise]);
-      suggestedBoxes = ocr.boxes;
+      ocrBoxes = ocr.boxes;
       totalWordsScanned = ocr.totalWordsScanned;
       ocrRan = true;
     } catch {
@@ -220,6 +249,7 @@ export async function auditPhotoPrivacy(
     }
   }
 
+  const suggestedBoxes = [...visionBoxes, ...ocrBoxes];
   onProgress?.(100);
   const { score, grade, riskLevel, issues } = computeScoreFromFindings(metadata, suggestedBoxes);
 
@@ -244,18 +274,23 @@ export async function applyOneTapShieldFix(
   imgEl: HTMLImageElement,
   boxesToApply: RedactionBox[],
   watermark?: WatermarkConfig,
-  includeSafeMaskTag = false
+  includeSafeMaskTag = false,
+  mimeType: 'image/jpeg' | 'image/png' = 'image/jpeg'
 ): Promise<{
   protectedBlob: Blob;
   verifiedExifRemaining: number;
   newScore: number;
 }> {
-  const protectedBlob = await renderProtectedImage(imgEl, {
-    boxes: boxesToApply,
-    watermark,
-    includeSafeMaskTag,
-    safeMaskTagText: '100/100 Clean • SafeMask',
-  });
+  const protectedBlob = await renderProtectedImage(
+    imgEl,
+    {
+      boxes: boxesToApply,
+      watermark,
+      includeSafeMaskTag,
+      safeMaskTagText: '100/100 Clean • SafeMask',
+    },
+    mimeType
+  );
 
   const recheck = await inspectImageMetadata(protectedBlob);
   const newScore = recheck.rawCount === 0 ? 100 : 92;

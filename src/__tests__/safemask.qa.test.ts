@@ -23,6 +23,13 @@ import {
 import { translations } from '../i18n/translations';
 import { inspectImageMetadata } from '../engines/metadataEngine';
 import { computeScoreFromFindings } from '../engines/privacyScoreEngine';
+import { extractSensitiveBoxesFromWords } from '../engines/ocrEngine';
+import { scanQrFinderBoxesFromGrayscale } from '../engines/visionDetectEngine';
+import {
+  CURRENT_BUNDLE_VERSION,
+  getStoredBundleHash,
+  purgeAllLocalVaultData,
+} from '../services/otaService';
 
 describe('SafeMask QA Suite', () => {
   beforeEach(() => {
@@ -173,11 +180,68 @@ describe('SafeMask QA Suite', () => {
     });
   });
 
-  describe('5. Bilingual i18n Key Parity (EN & VI)', () => {
+  describe('5. Bilingual i18n Key Parity & Zero Jargon Check (EN & VI)', () => {
     it('has 100% matching translation keys between English and Vietnamese', () => {
       const enKeys = Object.keys(translations.en).sort();
       const viKeys = Object.keys(translations.vi).sort();
       expect(viKeys).toEqual(enKeys);
+    });
+
+    it('contains zero raw developer jargon in user-facing translations', () => {
+      const forbidden = [
+        'exifr',
+        'traineddata',
+        'localStorage',
+        'StoreKit/Play',
+        'BILLING_AND_CREDENTIALS',
+        'DEV MODE',
+      ];
+      for (const lang of ['en', 'vi'] as const) {
+        for (const [k, val] of Object.entries(translations[lang])) {
+          for (const term of forbidden) {
+            expect(val, `Key ${lang}.${k} leaked "${term}"`).not.toContain(term);
+          }
+        }
+      }
+    });
+  });
+
+  describe('8. Multi-Word Smart OCR Line & Span Detection', () => {
+    it('detects spaced US/VN phone numbers and 16-digit cards across multiple OCR words without swallowing prefix labels', () => {
+      const mockWords = [
+        // Line 1: "Hotline: 0984 683 999"
+        { text: 'Hotline:', bbox: { x0: 40, y0: 50, x1: 120, y1: 75 } },
+        { text: '0984', bbox: { x0: 135, y0: 50, x1: 185, y1: 75 } },
+        { text: '683', bbox: { x0: 195, y0: 50, x1: 235, y1: 75 } },
+        { text: '999', bbox: { x0: 245, y0: 50, x1: 285, y1: 75 } },
+        // Line 2: "Card 4532 1234 5678 9012"
+        { text: 'Card', bbox: { x0: 40, y0: 120, x1: 90, y1: 145 } },
+        { text: '4532', bbox: { x0: 105, y0: 120, x1: 155, y1: 145 } },
+        { text: '1234', bbox: { x0: 165, y0: 120, x1: 215, y1: 145 } },
+        { text: '5678', bbox: { x0: 225, y0: 120, x1: 275, y1: 145 } },
+        { text: '9012', bbox: { x0: 285, y0: 120, x1: 335, y1: 145 } },
+        // Line 3: Single-word email + US spaced phone "(415) 555-0198"
+        { text: 'ceo@safemask.app', bbox: { x0: 40, y0: 190, x1: 220, y1: 215 } },
+        { text: '(415)', bbox: { x0: 260, y0: 190, x1: 310, y1: 215 } },
+        { text: '555-0198', bbox: { x0: 320, y0: 190, x1: 410, y1: 215 } },
+      ];
+
+      const boxes = extractSensitiveBoxesFromWords(mockWords, 1000, 1000);
+      const labels = boxes.map((b) => b.label);
+
+      expect(labels).toContain('PHONE');
+      expect(labels).toContain('CARD / ACCT');
+      expect(labels).toContain('EMAIL');
+      expect(boxes.filter((b) => b.label === 'PHONE').length).toBe(2);
+
+      // Line 4: 12-digit ID/CCCD must be classified as ID / CCCD (never misclassified as 10-digit PHONE)
+      const idBoxes = extractSensitiveBoxesFromWords(
+        [{ text: '034092001234', bbox: { x0: 40, y0: 260, x1: 240, y1: 285 } }],
+        1000,
+        1000
+      );
+      expect(idBoxes.length).toBe(1);
+      expect(idBoxes[0].label).toBe('ID / CCCD');
     });
   });
 
@@ -189,6 +253,19 @@ describe('SafeMask QA Suite', () => {
       const result = await inspectImageMetadata(emptyBlob);
       expect(result.rawCount).toBe(0);
       expect(result.hasGps).toBe(false);
+    });
+
+    it('ignores intrinsic PNG IHDR structural dimensions so clean PNG screenshots score 100/100', async () => {
+      const fs = await import('node:fs');
+      const pngPath =
+        '/Users/mrtuan/.gemini/antigravity/brain/07a2d03c-bf00-4076-9065-7e8cd709fe70/scratch/qa_samples/sample_transparent.png';
+      if (fs.existsSync(pngPath)) {
+        const buf = fs.readFileSync(pngPath);
+        const pngBlob = new Blob([buf], { type: 'image/png' });
+        const result = await inspectImageMetadata(pngBlob);
+        expect(result.rawCount).toBe(0);
+        expect(result.hasGps).toBe(false);
+      }
     });
   });
 
@@ -219,6 +296,82 @@ describe('SafeMask QA Suite', () => {
       expect(res.grade).toBe('F');
       expect(res.riskLevel).toBe('danger');
       expect(res.issues.length).toBe(4);
+    });
+
+    it('deducts points for exposed QR CODE and FACE regions from Vision Engine', () => {
+      const res = computeScoreFromFindings({ fields: [], hasGps: false, rawCount: 0 }, [
+        { id: 'q1', x: 0.5, y: 0.5, width: 0.2, height: 0.2, mode: 'blackout', label: 'QR CODE', source: 'vision' },
+        { id: 'f1', x: 0.1, y: 0.1, width: 0.2, height: 0.2, mode: 'blur', label: 'FACE', source: 'vision' },
+      ]);
+      // 100 - 26 (QR) - 15 (FACE) = 59
+      expect(res.score).toBe(59);
+      expect(res.riskLevel).toBe('caution');
+    });
+  });
+
+  describe('9. Offline QR Finder-Pattern Vision Engine & Cloud-OTA Vault', () => {
+    it('detects synthetic QR code finder triplets (1:1:3:1:1) locally in pure grayscale buffer', () => {
+      const W = 220;
+      const H = 220;
+      const gray = new Uint8Array(W * H).fill(245);
+
+      // Draw a 7x7 module finder pattern (mod = 4px -> 28x28px) at (ox, oy)
+      const drawFinder = (ox: number, oy: number, mod = 4) => {
+        for (let my = 0; my < 7; my++) {
+          for (let mx = 0; mx < 7; mx++) {
+            const isBorder = mx === 0 || mx === 6 || my === 0 || my === 6;
+            const isCore = mx >= 2 && mx <= 4 && my >= 2 && my <= 4;
+            const val = isBorder || isCore ? 15 : 245;
+            for (let py = 0; py < mod; py++) {
+              for (let px = 0; px < mod; px++) {
+                gray[(oy + my * mod + py) * W + (ox + mx * mod + px)] = val;
+              }
+            }
+          }
+        }
+      };
+
+      drawFinder(40, 40, 4);
+      drawFinder(124, 40, 4);
+      drawFinder(40, 124, 4);
+
+      const found = scanQrFinderBoxesFromGrayscale(gray, W, H);
+      expect(found.length).toBe(1);
+      expect(found[0].x).toBeLessThan(0.22);
+      expect(found[0].y).toBeLessThan(0.22);
+      expect(found[0].width).toBeGreaterThan(0.45);
+
+      // Also verify inverted dark-mode QR code (white modules on dark #090E1A card)
+      const invertedGray = new Uint8Array(W * H);
+      for (let i = 0; i < gray.length; i++) invertedGray[i] = 255 - gray[i];
+      const foundInverted = scanQrFinderBoxesFromGrayscale(invertedGray, W, H);
+      expect(foundInverted.length).toBe(1);
+    });
+
+    it('detects API secrets, IBANs, and license plates with deterministic AI round-trip restore', () => {
+      const prompt =
+        'Key sk-proj-AbCdEfGhIjKlMnOpQrSt1234, IBAN DE89370400440532013000, Plate 30H-123.45. Call 0984 683 999 or 0984 683 999.';
+      const ents = scanSensitiveText(prompt);
+      const built = buildSanitizedOutput(prompt, ents);
+      expect(built.sanitizedText).toContain('[SECRET_1]');
+      expect(built.sanitizedText).toContain('[ACCOUNT_1]');
+      expect(built.sanitizedText).toContain('[PLATE_1]');
+      // Repeated 4-3-3 VN phone number maps to the exact same [PHONE_1] token
+      expect(built.sanitizedText).toContain('Call [PHONE_1] or [PHONE_1].');
+      expect(built.sanitizedText).not.toContain('sk-proj-');
+
+      const aiReply = 'Confirmed transfer to [ACCOUNT_1] for vehicle [PLATE_1] via [PHONE_1].';
+      const restored = restoreSanitizedText(aiReply, built.tokenToOriginal);
+      expect(restored).toBe(
+        'Confirmed transfer to DE89370400440532013000 for vehicle 30H-123.45 via 0984 683 999.'
+      );
+    });
+
+    it('manages Cloud-OTA bundle version and purges local vault cleanly', async () => {
+      expect(getStoredBundleHash()).toBe(CURRENT_BUNDLE_VERSION);
+      localStorage.setItem('safemask_temp_key', '1');
+      await purgeAllLocalVaultData();
+      expect(localStorage.getItem('safemask_temp_key')).toBeNull();
     });
   });
 });

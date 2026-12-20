@@ -1,10 +1,13 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import ReactDOM from 'react-dom/client';
 import { Capacitor } from '@capacitor/core';
-import { App } from './App';
-import { LandingApp } from './landing/LandingApp';
 import { I18nProvider } from './i18n/I18nContext';
 import './index.css';
+
+const App = lazy(() => import('./App').then((m) => ({ default: m.App })));
+const LandingApp = lazy(() =>
+  import('./landing/LandingApp').then((m) => ({ default: m.LandingApp }))
+);
 
 function shouldLaunchMobileApp(): boolean {
   if (Capacitor.isNativePlatform()) return true;
@@ -26,12 +29,14 @@ const isAppMode = shouldLaunchMobileApp();
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    {isAppMode ? (
-      <I18nProvider>
-        <App />
-      </I18nProvider>
-    ) : (
-      <LandingApp />
-    )}
+    <Suspense fallback={<div className="min-h-screen bg-obsidian" />}>
+      {isAppMode ? (
+        <I18nProvider>
+          <App />
+        </I18nProvider>
+      ) : (
+        <LandingApp />
+      )}
+    </Suspense>
   </React.StrictMode>
 );

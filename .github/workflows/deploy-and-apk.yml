@@ -1,4 +1,4 @@
-name: SafeMask Auto-Build (Web PWA + Auto-SEO + Android APK)
+name: SafeMask 2.0 Auto-Deploy (Web PWA + Auto-SEO + Play Store AAB)
 
 on:
   push:
@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build_and_apk:
+  build_web:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -33,40 +33,26 @@ jobs:
       - name: Run QA test suite
         run: npm test
 
-      - name: Generate Auto-SEO & Build Web PWA + Landing Page
+      - name: Generate Auto-SEO, Cloud-OTA Manifest & Build Web PWA
         run: npm run build
 
-      - name: Setup Java 21 for Android APK build
-        uses: actions/setup-java@v4
-        with:
-          distribution: 'temurin'
-          java-version: '21'
-
-      - name: Sync Capacitor Android & Build APK (Free GitHub Runner)
+      - name: Verify zero direct APK files in public dist
         run: |
-          npx cap sync android
-          cd android
-          chmod +x gradlew
-          ./gradlew assembleDebug
-          mkdir -p ../dist/downloads
-          cp app/build/outputs/apk/debug/app-debug.apk ../dist/downloads/safemask-latest.apk
-
-      - name: Upload Android APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: safemask-android-apk
-          path: dist/downloads/safemask-latest.apk
+          if find dist -iname "*.apk" | grep -q .; then
+            echo "Forbidden direct APK detected in public web bundle!"
+            exit 1
+          fi
 
       - name: Setup GitHub Pages
         uses: actions/configure-pages@v5
 
-      - name: Upload Pages bundle (Web PWA + Auto-SEO + Direct APK)
+      - name: Upload Pages bundle (Landing + Web PWA + Cloud-OTA)
         uses: actions/upload-pages-artifact@v3
         with:
           path: dist
 
   deploy_pages:
-    needs: build_and_apk
+    needs: build_web
     runs-on: ubuntu-latest
     environment:
       name: github-pages
@@ -75,3 +61,40 @@ jobs:
       - name: Deploy to GitHub Pages (safemask.tuandigital.vn)
         id: deployment
         uses: actions/deploy-pages@v4
+
+  build_play_aab:
+    needs: build_web
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies & build web bundle
+        run: |
+          npm ci
+          npm run build
+
+      - name: Setup Java 21 for Google Play AAB
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Sync Capacitor Android & Build Play Store AAB
+        run: |
+          npx cap copy android
+          cd android
+          chmod +x gradlew
+          ./gradlew bundleRelease
+
+      - name: Upload Private Play Store AAB Artifact (PlayNova Labs)
+        uses: actions/upload-artifact@v4
+        with:
+          name: safemask-playstore-aab-v2
+          path: android/app/build/outputs/bundle/release/app-release.aab

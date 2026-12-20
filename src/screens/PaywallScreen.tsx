@@ -85,11 +85,12 @@ export const PaywallScreen: React.FC<PaywallScreenProps> = ({
     <div className="space-y-5 pb-6">
       {/* Hero */}
       <div className="relative glass-panel rounded-3xl p-6 text-center space-y-3 overflow-hidden">
-        <div className="w-14 h-14 mx-auto rounded-2xl bg-emeraldbrand/20 border border-emeraldbrand/50 flex items-center justify-center emerald-glow">
+        <div className="absolute -top-12 left-1/2 -translate-x-1/2 w-48 h-48 rounded-full bg-luminous/20 blur-3xl pointer-events-none" />
+        <div className="relative w-14 h-14 mx-auto rounded-2xl bg-emeraldbrand/20 border border-luminous-bright/50 flex items-center justify-center emerald-glow">
           <Crown className="w-7 h-7 text-emeraldbrand-bright" />
         </div>
-        <h2 className="text-xl font-bold text-white">{t('paywall.title')}</h2>
-        <p className="text-xs text-slate-400 max-w-xs mx-auto">{t('paywall.subtitle')}</p>
+        <h2 className="relative text-xl font-extrabold text-white">{t('paywall.title')}</h2>
+        <p className="relative text-xs text-slate-300/85 max-w-xs mx-auto">{t('paywall.subtitle')}</p>
       </div>
 
       {/* Honest Dev Mode Notice */}
@@ -172,7 +173,7 @@ export const PaywallScreen: React.FC<PaywallScreenProps> = ({
           type="button"
           disabled={busy}
           onClick={handlePurchase}
-          className="w-full py-3.5 rounded-2xl bg-emeraldbrand hover:bg-emeraldbrand-soft text-obsidian font-bold text-base flex items-center justify-center gap-2 emerald-glow disabled:opacity-50"
+          className="w-full py-3.5 rounded-2xl btn-primary-2027 font-extrabold text-base flex items-center justify-center gap-2 disabled:opacity-50"
         >
           <Shield className="w-4 h-4" />
           {t('paywall.cta')}

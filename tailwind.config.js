@@ -9,17 +9,27 @@ export default {
   theme: {
     extend: {
       colors: {
-        obsidian: '#080A0D',
-        graphite: '#10141A',
-        surface: '#161C24',
-        elevated: '#1E2631',
-        borderdark: '#26303D',
+        // 2027 Signature Palette: Luminous Midnight Titanium + Bio-Emerald Jade + Electric Cyan
+        obsidian: '#050811',
+        graphite: '#0B1120',
+        surface: '#10192D',
+        elevated: '#17233D',
+        borderdark: '#223354',
         emeraldbrand: {
-          DEFAULT: '#10B981',
-          bright: '#00E676',
-          soft: '#34D399',
+          DEFAULT: '#00E599',
+          bright: '#2AF5B5',
+          soft: '#6EE7C8',
           deep: '#059669',
-          muted: 'rgba(16, 185, 129, 0.14)',
+          muted: 'rgba(0, 229, 153, 0.14)',
+        },
+        luminous: {
+          DEFAULT: '#2563EB',
+          bright: '#38BDF8',
+          soft: '#93C5FD',
+        },
+        solar: {
+          DEFAULT: '#F59E0B',
+          bright: '#FBBF24',
         },
       },
       fontFamily: {
@@ -41,8 +51,8 @@ export default {
         ],
       },
       boxShadow: {
-        emerald: '0 0 24px rgba(16, 185, 129, 0.22)',
-        card: '0 8px 28px rgba(0, 0, 0, 0.45)',
+        emerald: '0 0 28px rgba(0, 229, 153, 0.26), 0 0 56px rgba(37, 99, 235, 0.16)',
+        card: '0 10px 30px rgba(2, 5, 14, 0.55), inset 0 1px 0 rgba(186, 230, 253, 0.12)',
       },
     },
   },

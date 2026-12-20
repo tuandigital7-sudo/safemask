@@ -1,7 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import { Filesystem, Directory } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
-import type { RedactionBox, WatermarkConfig } from '../types';
+import type { RedactionBox, RedactionStroke, WatermarkConfig } from '../types';
 
 export interface CropRect {
   x: number; // 0..1
@@ -12,6 +12,7 @@ export interface CropRect {
 
 export interface RenderOptions {
   boxes: RedactionBox[];
+  strokes?: RedactionStroke[];
   watermark?: WatermarkConfig;
   crop?: CropRect | null;
   includeSafeMaskTag?: boolean;
@@ -43,7 +44,8 @@ export function loadImageFromFile(file: File | Blob): Promise<HTMLImageElement> 
  */
 export async function cropImageElement(
   source: HTMLImageElement,
-  crop: CropRect
+  crop: CropRect,
+  mimeType: 'image/jpeg' | 'image/png' = 'image/png'
 ): Promise<HTMLImageElement> {
   const sx = Math.max(0, Math.round(crop.x * source.naturalWidth));
   const sy = Math.max(0, Math.round(crop.y * source.naturalHeight));
@@ -55,18 +57,184 @@ export async function cropImageElement(
   canvas.height = sh;
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Canvas 2D context unavailable');
+  if (mimeType === 'image/jpeg') {
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, sw, sh);
+  }
   ctx.drawImage(source, sx, sy, sw, sh, 0, 0, sw, sh);
 
   const blob = await new Promise<Blob>((resolve, reject) => {
     canvas.toBlob(
       (b) => (b ? resolve(b) : reject(new Error('Failed to crop image'))),
-      'image/jpeg',
-      0.95
+      mimeType,
+      mimeType === 'image/jpeg' ? 0.95 : undefined
     );
   });
   canvas.width = 0;
   canvas.height = 0;
   return loadImageFromFile(blob);
+}
+
+/**
+ * Pure pixel-buffer 3-pass separable box blur (Gaussian approximation) in O(W*H).
+ * Guarantees irreversible, silky-smooth blur even on iOS Safari / WKWebView builds
+ * where CanvasRenderingContext2D.filter ('blur(...)') is unsupported or ignored.
+ */
+function boxBlurImageData(imgData: ImageData, radius: number): void {
+  const w = imgData.width;
+  const h = imgData.height;
+  if (w < 2 || h < 2 || radius < 1) return;
+  const r = Math.min(Math.max(1, Math.round(radius)), Math.max(1, Math.min(w, h) - 1));
+  const data = imgData.data;
+  const tmp = new Uint8ClampedArray(data.length);
+
+  for (let pass = 0; pass < 3; pass++) {
+    // Horizontal pass
+    for (let y = 0; y < h; y++) {
+      const rowOffset = y * w * 4;
+      for (let x = 0; x < w; x++) {
+        let rSum = 0, gSum = 0, bSum = 0, aSum = 0, count = 0;
+        const x0 = Math.max(0, x - r);
+        const x1 = Math.min(w - 1, x + r);
+        for (let ix = x0; ix <= x1; ix++) {
+          const idx = rowOffset + ix * 4;
+          rSum += data[idx];
+          gSum += data[idx + 1];
+          bSum += data[idx + 2];
+          aSum += data[idx + 3];
+          count++;
+        }
+        const outIdx = rowOffset + x * 4;
+        tmp[outIdx] = rSum / count;
+        tmp[outIdx + 1] = gSum / count;
+        tmp[outIdx + 2] = bSum / count;
+        tmp[outIdx + 3] = aSum / count;
+      }
+    }
+    // Vertical pass
+    for (let x = 0; x < w; x++) {
+      for (let y = 0; y < h; y++) {
+        let rSum = 0, gSum = 0, bSum = 0, aSum = 0, count = 0;
+        const y0 = Math.max(0, y - r);
+        const y1 = Math.min(h - 1, y + r);
+        for (let iy = y0; iy <= y1; iy++) {
+          const idx = (iy * w + x) * 4;
+          rSum += tmp[idx];
+          gSum += tmp[idx + 1];
+          bSum += tmp[idx + 2];
+          aSum += tmp[idx + 3];
+          count++;
+        }
+        const outIdx = (y * w + x) * 4;
+        data[outIdx] = rSum / count;
+        data[outIdx + 1] = gSum / count;
+        data[outIdx + 2] = bSum / count;
+        data[outIdx + 3] = aSum / count;
+      }
+    }
+  }
+}
+
+/**
+ * Permanently burns Magic Redact Brush freehand strokes into canvas pixel data.
+ * Supports destructive Blackout, Color, coarse Mosaic Pixelate, and multi-pass Blur.
+ */
+export function applyRedactionStrokesToCanvas(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  strokes?: RedactionStroke[]
+): void {
+  if (!strokes || strokes.length === 0) return;
+
+  const traceStrokePath = (targetCtx: CanvasRenderingContext2D, stroke: RedactionStroke) => {
+    const pts = stroke.points;
+    if (pts.length === 0) return;
+    const pxWidth = Math.max(8, Math.round(stroke.size * Math.min(width, height)));
+    targetCtx.lineCap = 'round';
+    targetCtx.lineJoin = 'round';
+    targetCtx.lineWidth = pxWidth;
+    targetCtx.beginPath();
+    const x0 = pts[0].x * width;
+    const y0 = pts[0].y * height;
+    targetCtx.moveTo(x0, y0);
+    if (pts.length === 1) {
+      targetCtx.lineTo(x0 + 0.5, y0 + 0.5);
+    } else {
+      for (let i = 1; i < pts.length; i++) {
+        targetCtx.lineTo(pts[i].x * width, pts[i].y * height);
+      }
+    }
+    targetCtx.stroke();
+  };
+
+  for (const stroke of strokes) {
+    if (!stroke.points || stroke.points.length === 0) continue;
+
+    if (stroke.mode === 'blackout' || stroke.mode === 'color') {
+      ctx.save();
+      ctx.strokeStyle = stroke.mode === 'color' ? stroke.color || '#00E599' : '#040710';
+      traceStrokePath(ctx, stroke);
+      ctx.restore();
+    } else if (stroke.mode === 'pixelate' || stroke.mode === 'blur') {
+      const effectCanvas = document.createElement('canvas');
+      effectCanvas.width = width;
+      effectCanvas.height = height;
+      const ectx = effectCanvas.getContext('2d');
+      if (ectx) {
+        if (stroke.mode === 'pixelate') {
+          const blockSize = Math.max(12, Math.round(Math.min(width, height) * 0.025));
+          const sw = Math.max(4, Math.ceil(width / blockSize));
+          const sh = Math.max(4, Math.ceil(height / blockSize));
+          const ds = document.createElement('canvas');
+          ds.width = sw;
+          ds.height = sh;
+          const dctx = ds.getContext('2d');
+          if (dctx) {
+            dctx.drawImage(ctx.canvas, 0, 0, sw, sh);
+            ectx.imageSmoothingEnabled = false;
+            ectx.drawImage(ds, 0, 0, sw, sh, 0, 0, width, height);
+          }
+          ds.width = 0;
+          ds.height = 0;
+        } else {
+          const blurRadius = Math.max(14, Math.round(Math.min(width, height) * 0.028));
+          const ds = document.createElement('canvas');
+          ds.width = Math.max(8, Math.round(width / 16));
+          ds.height = Math.max(8, Math.round(height / 16));
+          const dctx = ds.getContext('2d', { willReadFrequently: true });
+          if (dctx) {
+            dctx.drawImage(ctx.canvas, 0, 0, ds.width, ds.height);
+            const dsPixels = dctx.getImageData(0, 0, ds.width, ds.height);
+            boxBlurImageData(dsPixels, 2);
+            dctx.putImageData(dsPixels, 0, 0);
+            ectx.imageSmoothingEnabled = true;
+            ectx.filter = `blur(${blurRadius}px)`;
+            ectx.drawImage(ds, 0, 0, ds.width, ds.height, 0, 0, width, height);
+            ectx.filter = 'none';
+          }
+          ds.width = 0;
+          ds.height = 0;
+        }
+
+        const maskCanvas = document.createElement('canvas');
+        maskCanvas.width = width;
+        maskCanvas.height = height;
+        const mctx = maskCanvas.getContext('2d');
+        if (mctx) {
+          mctx.strokeStyle = '#FFFFFF';
+          traceStrokePath(mctx, stroke);
+          ectx.globalCompositeOperation = 'destination-in';
+          ectx.drawImage(maskCanvas, 0, 0);
+          ctx.drawImage(effectCanvas, 0, 0);
+        }
+        maskCanvas.width = 0;
+        maskCanvas.height = 0;
+      }
+      effectCanvas.width = 0;
+      effectCanvas.height = 0;
+    }
+  }
 }
 
 /**
@@ -94,8 +262,12 @@ export function applyRedactionBoxesToCanvas(
       ctx.fillStyle = box.color || '#10B981';
       ctx.fillRect(rx, ry, rw, rh);
     } else if (box.mode === 'pixelate') {
-      // True destructive pixelation: downsample into coarse blocks and overwrite
-      const blockSize = Math.max(10, Math.round(Math.min(width, height) * 0.022));
+      // True destructive anti-Depix pixelation: guarantees <= 3.2 blocks across narrow lines
+      const blockSize = Math.max(
+        12,
+        Math.round(Math.min(width, height) * 0.025),
+        Math.round(Math.min(rw, rh) / 3.2)
+      );
       const smallW = Math.max(2, Math.ceil(rw / blockSize));
       const smallH = Math.max(2, Math.ceil(rh / blockSize));
 
@@ -114,20 +286,23 @@ export function applyRedactionBoxesToCanvas(
       tmp.width = 0;
       tmp.height = 0;
     } else if (box.mode === 'blur') {
-      // Strong destructive blur via multi-pass downsample + canvas filter
-      const blurRadius = Math.max(12, Math.round(Math.min(width, height) * 0.025));
+      // WebKit-safe irreversible blur: heavy downsample + pure-JS 3-pass Gaussian box blur + smooth upsample
+      const blurRadius = Math.max(14, Math.round(Math.min(width, height) * 0.026));
       const tmp = document.createElement('canvas');
       tmp.width = rw;
       tmp.height = rh;
       const tctx = tmp.getContext('2d');
       if (tctx) {
-        // First downsample heavily to destroy high-frequency text details even if CSS filter is unsupported
         const ds = document.createElement('canvas');
-        ds.width = Math.max(4, Math.round(rw / 12));
-        ds.height = Math.max(4, Math.round(rh / 12));
-        const dctx = ds.getContext('2d');
+        ds.width = Math.max(3, Math.min(28, Math.round(rw / 15)));
+        ds.height = Math.max(2, Math.min(18, Math.round(rh / 15)));
+        const dctx = ds.getContext('2d', { willReadFrequently: true });
         if (dctx) {
           dctx.drawImage(ctx.canvas, rx, ry, rw, rh, 0, 0, ds.width, ds.height);
+          const dsData = dctx.getImageData(0, 0, ds.width, ds.height);
+          boxBlurImageData(dsData, 2);
+          dctx.putImageData(dsData, 0, 0);
+          tctx.imageSmoothingEnabled = true;
           tctx.filter = `blur(${blurRadius}px)`;
           tctx.drawImage(ds, 0, 0, ds.width, ds.height, 0, 0, rw, rh);
           tctx.filter = 'none';
@@ -257,8 +432,8 @@ export async function renderViralScoreCard(
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Canvas 2D unavailable');
 
-  // 1. Dark Obsidian Background + Heavily Blurred Safe Photo Backdrop
-  ctx.fillStyle = '#080A0D';
+  // 1. 2027 Midnight Luminous-Blue Background + Heavily Blurred Safe Photo Backdrop
+  ctx.fillStyle = '#050811';
   ctx.fillRect(0, 0, W, H);
 
   const ds = document.createElement('canvas');
@@ -268,7 +443,7 @@ export async function renderViralScoreCard(
   if (dctx) {
     dctx.drawImage(source, 0, 0, ds.width, ds.height);
     ctx.save();
-    ctx.globalAlpha = 0.25;
+    ctx.globalAlpha = 0.24;
     ctx.filter = 'blur(24px)';
     ctx.drawImage(ds, 0, 0, W, H);
     ctx.restore();
@@ -276,32 +451,38 @@ export async function renderViralScoreCard(
   ds.width = 0;
   ds.height = 0;
 
-  // Radial emerald glow
-  const grad = ctx.createRadialGradient(W / 2, H * 0.42, 60, W / 2, H * 0.42, 520);
-  grad.addColorStop(0, 'rgba(16, 185, 129, 0.24)');
-  grad.addColorStop(1, 'rgba(8, 10, 13, 0)');
+  // Dual-spectrum radial aura (Luminous Blue + Bio-Emerald Jade)
+  const gradTop = ctx.createRadialGradient(W / 2, H * 0.22, 40, W / 2, H * 0.22, 560);
+  gradTop.addColorStop(0, 'rgba(37, 99, 235, 0.28)');
+  gradTop.addColorStop(1, 'rgba(5, 8, 17, 0)');
+  ctx.fillStyle = gradTop;
+  ctx.fillRect(0, 0, W, H);
+
+  const grad = ctx.createRadialGradient(W / 2, H * 0.52, 60, W / 2, H * 0.52, 540);
+  grad.addColorStop(0, 'rgba(0, 229, 153, 0.24)');
+  grad.addColorStop(1, 'rgba(5, 8, 17, 0)');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, W, H);
 
   // Header badge
-  ctx.fillStyle = 'rgba(16, 185, 129, 0.16)';
-  ctx.strokeStyle = '#10B981';
+  ctx.fillStyle = 'rgba(16, 25, 45, 0.88)';
+  ctx.strokeStyle = '#38BDF8';
   ctx.lineWidth = 3;
   ctx.beginPath();
-  if (typeof ctx.roundRect === 'function') ctx.roundRect(W / 2 - 220, 220, 440, 74, 37);
-  else ctx.rect(W / 2 - 220, 220, 440, 74);
+  if (typeof ctx.roundRect === 'function') ctx.roundRect(W / 2 - 250, 220, 500, 74, 37);
+  else ctx.rect(W / 2 - 250, 220, 500, 74);
   ctx.fill();
   ctx.stroke();
 
-  ctx.fillStyle = '#00E676';
-  ctx.font = '800 32px -apple-system, BlinkMacSystemFont, sans-serif';
+  ctx.fillStyle = '#2AF5B5';
+  ctx.font = '800 30px -apple-system, BlinkMacSystemFont, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('SAFEMASK PRIVACY AUDIT', W / 2, 257);
+  ctx.fillText('SAFEMASK 2.0 • RADAR AUDIT', W / 2, 257);
 
   // Big Score Transformation Card
-  ctx.fillStyle = 'rgba(16, 20, 26, 0.92)';
-  ctx.strokeStyle = 'rgba(38, 48, 61, 0.9)';
+  ctx.fillStyle = 'rgba(11, 17, 32, 0.94)';
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
   ctx.lineWidth = 3;
   ctx.beginPath();
   if (typeof ctx.roundRect === 'function') ctx.roundRect(96, 420, W - 192, 920, 56);
@@ -387,8 +568,13 @@ export async function renderProtectedImage(
   const wctx = workCanvas.getContext('2d');
   if (!wctx) throw new Error('Canvas 2D context unavailable');
 
+  if (mimeType === 'image/jpeg') {
+    wctx.fillStyle = '#FFFFFF';
+    wctx.fillRect(0, 0, fullW, fullH);
+  }
   wctx.drawImage(source, 0, 0, fullW, fullH);
   applyRedactionBoxesToCanvas(wctx, fullW, fullH, options.boxes);
+  applyRedactionStrokesToCanvas(wctx, fullW, fullH, options.strokes);
 
   // Step 2: Optional crop
   let outCanvas = workCanvas;

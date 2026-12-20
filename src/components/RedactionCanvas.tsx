@@ -1,24 +1,37 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Trash2 } from 'lucide-react';
-import type { RedactionBox, RedactionMode, WatermarkConfig } from '../types';
+import { MoveHorizontal, Trash2 } from 'lucide-react';
+import type { RedactionBox, RedactionMode, RedactionStroke, WatermarkConfig } from '../types';
+import { useI18n } from '../i18n/I18nContext';
 import {
   applyRedactionBoxesToCanvas,
+  applyRedactionStrokesToCanvas,
+  applySubtleSafeMaskTag,
   applyWatermarkToCanvas,
   type CropRect,
 } from '../engines/redactionEngine';
+import { triggerLightHaptic } from '../services/haptics';
 
 interface RedactionCanvasProps {
   source: HTMLImageElement | HTMLCanvasElement;
   boxes: RedactionBox[];
   onChangeBoxes: (next: RedactionBox[]) => void;
+  strokes?: RedactionStroke[];
+  onChangeStrokes?: (next: RedactionStroke[]) => void;
+  brushSize?: number; // normalized 0.025..0.09
+  suggestedBoxes?: RedactionBox[];
+  onToggleSuggestedBox?: (id: string) => void;
   activeMode: RedactionMode;
   activeColor?: string;
   watermark?: WatermarkConfig;
+  includeSafeMaskTag?: boolean;
+  safeMaskTagText?: string;
   zoom?: number;
-  interactionMode?: 'draw' | 'pan' | 'crop';
+  onChangeZoom?: (nextZoom: number) => void;
+  interactionMode?: 'draw' | 'brush' | 'pan' | 'crop';
   cropRect?: CropRect | null;
   onChangeCropRect?: (next: CropRect | null) => void;
   showBeforeAfter?: boolean;
+  enableMagnifier?: boolean;
   onSelectBox?: (id: string | null) => void;
   selectedBoxId?: string | null;
 }
@@ -27,27 +40,57 @@ export const RedactionCanvas: React.FC<RedactionCanvasProps> = ({
   source,
   boxes,
   onChangeBoxes,
+  strokes = [],
+  onChangeStrokes,
+  brushSize = 0.045,
+  suggestedBoxes = [],
+  onToggleSuggestedBox,
   activeMode,
-  activeColor = '#10B981',
+  activeColor = '#00E599',
   watermark,
+  includeSafeMaskTag = false,
+  safeMaskTagText,
   zoom = 1,
+  onChangeZoom,
   interactionMode = 'draw',
   cropRect,
   onChangeCropRect,
   showBeforeAfter = false,
+  enableMagnifier = true,
   onSelectBox,
   selectedBoxId,
 }) => {
+  const { t } = useI18n();
   const containerRef = useRef<HTMLDivElement>(null);
   const protectedCanvasRef = useRef<HTMLCanvasElement>(null);
   const originalCanvasRef = useRef<HTMLCanvasElement>(null);
+  const loupeCanvasRef = useRef<HTMLCanvasElement>(null);
 
   const [splitPos, setSplitPos] = useState(50);
   const [panOffset, setPanOffset] = useState({ x: 0, y: 0 });
+  const [draftStroke, setDraftStroke] = useState<RedactionStroke | null>(null);
+  const [loupeState, setLoupeState] = useState<{
+    nx: number;
+    ny: number;
+    containerX: number;
+    containerY: number;
+  } | null>(null);
+
+  // Active pointers map for smooth two-finger pinch-to-zoom & pan
+  const pointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const pinchStartRef = useRef<{
+    dist: number;
+    zoom: number;
+    midX: number;
+    midY: number;
+    panX: number;
+    panY: number;
+  } | null>(null);
+
   const [dragState, setDragState] = useState<
     | null
     | {
-        type: 'create' | 'move' | 'resize' | 'pan' | 'crop';
+        type: 'create' | 'move' | 'resize' | 'pan' | 'crop' | 'brush';
         startX: number;
         startY: number;
         boxId?: string;
@@ -65,12 +108,22 @@ export const RedactionCanvas: React.FC<RedactionCanvasProps> = ({
   const srcW = source instanceof HTMLImageElement ? source.naturalWidth : source.width;
   const srcH = source instanceof HTMLImageElement ? source.naturalHeight : source.height;
 
-  // Render live preview canvas (burned redactions + watermark)
+  // Reset pan offset whenever source changes or zoom returns to 100%
+  useEffect(() => {
+    if (zoom <= 1) {
+      setPanOffset({ x: 0, y: 0 });
+    }
+  }, [zoom, source]);
+
+  useEffect(() => {
+    setPanOffset({ x: 0, y: 0 });
+  }, [source]);
+
+  // Render live preview canvas (burned boxes + brush strokes + watermark + optional tag = 100% WYSIWYG)
   useEffect(() => {
     const canvas = protectedCanvasRef.current;
     if (!canvas || srcW <= 0 || srcH <= 0) return;
 
-    // Preview capped at 1400px for crisp 60fps interaction without RAM overhead
     const scale = Math.min(1, 1400 / Math.max(srcW, srcH));
     const pw = Math.max(1, Math.round(srcW * scale));
     const ph = Math.max(1, Math.round(srcH * scale));
@@ -83,7 +136,12 @@ export const RedactionCanvas: React.FC<RedactionCanvasProps> = ({
     ctx.clearRect(0, 0, pw, ph);
     ctx.drawImage(source, 0, 0, pw, ph);
     applyRedactionBoxesToCanvas(ctx, pw, ph, boxes);
+    const activeStrokes = draftStroke ? [...strokes, draftStroke] : strokes;
+    applyRedactionStrokesToCanvas(ctx, pw, ph, activeStrokes);
     applyWatermarkToCanvas(ctx, pw, ph, watermark);
+    if (includeSafeMaskTag) {
+      applySubtleSafeMaskTag(ctx, pw, ph, safeMaskTagText);
+    }
 
     if (showBeforeAfter && originalCanvasRef.current) {
       const oCanvas = originalCanvasRef.current;
@@ -95,7 +153,51 @@ export const RedactionCanvas: React.FC<RedactionCanvasProps> = ({
         octx.drawImage(source, 0, 0, pw, ph);
       }
     }
-  }, [source, boxes, watermark, showBeforeAfter, srcW, srcH]);
+  }, [
+    source,
+    boxes,
+    strokes,
+    draftStroke,
+    watermark,
+    includeSafeMaskTag,
+    safeMaskTagText,
+    showBeforeAfter,
+    srcW,
+    srcH,
+  ]);
+
+  // Render 2.5x Precision Magnifier Loupe whenever loupeState updates
+  useEffect(() => {
+    if (!loupeState || !loupeCanvasRef.current || !protectedCanvasRef.current) return;
+    const lCanvas = loupeCanvasRef.current;
+    const pCanvas = protectedCanvasRef.current;
+    const lctx = lCanvas.getContext('2d');
+    if (!lctx || pCanvas.width <= 0 || pCanvas.height <= 0) return;
+
+    const size = 96;
+    lCanvas.width = size;
+    lCanvas.height = size;
+    lctx.fillStyle = '#050811';
+    lctx.fillRect(0, 0, size, size);
+
+    const mag = 2.5;
+    const sampleW = size / mag;
+    const sampleH = size / mag;
+    const cx = loupeState.nx * pCanvas.width;
+    const cy = loupeState.ny * pCanvas.height;
+
+    lctx.drawImage(
+      pCanvas,
+      cx - sampleW / 2,
+      cy - sampleH / 2,
+      sampleW,
+      sampleH,
+      0,
+      0,
+      size,
+      size
+    );
+  }, [loupeState, boxes, strokes, draftStroke, draftRect]);
 
   const getNormalizedPoint = (clientX: number, clientY: number) => {
     const el = protectedCanvasRef.current;
@@ -106,9 +208,40 @@ export const RedactionCanvas: React.FC<RedactionCanvasProps> = ({
     return { nx, ny };
   };
 
+  const updateLoupe = (clientX: number, clientY: number, nx: number, ny: number) => {
+    if (!enableMagnifier || !containerRef.current) return;
+    const cRect = containerRef.current.getBoundingClientRect();
+    const containerX = Math.max(48, Math.min(cRect.width - 48, clientX - cRect.left));
+    const rawY = clientY - cRect.top - 66;
+    const containerY = rawY < -20 ? clientY - cRect.top + 66 : rawY;
+    setLoupeState({ nx, ny, containerX, containerY });
+  };
+
   const handlePointerDown = (e: React.PointerEvent) => {
     if (showBeforeAfter) return;
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    // Two-finger pinch-to-zoom & pan gesture!
+    if (pointersRef.current.size === 2) {
+      const pts = Array.from(pointersRef.current.values());
+      const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      const midX = (pts[0].x + pts[1].x) / 2;
+      const midY = (pts[0].y + pts[1].y) / 2;
+      pinchStartRef.current = {
+        dist: Math.max(20, dist),
+        zoom,
+        midX,
+        midY,
+        panX: panOffset.x,
+        panY: panOffset.y,
+      };
+      setDragState(null);
+      setDraftRect(null);
+      setDraftStroke(null);
+      setLoupeState(null);
+      return;
+    }
 
     if (interactionMode === 'pan') {
       setDragState({
@@ -125,15 +258,56 @@ export const RedactionCanvas: React.FC<RedactionCanvasProps> = ({
     if (interactionMode === 'crop') {
       setDragState({ type: 'crop', startX: nx, startY: ny });
       setDraftRect({ x: nx, y: ny, width: 0, height: 0 });
+      updateLoupe(e.clientX, e.clientY, nx, ny);
+      return;
+    }
+
+    if (interactionMode === 'brush') {
+      onSelectBox?.(null);
+      const stroke: RedactionStroke = {
+        id: `stroke-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        points: [{ x: nx, y: ny }],
+        size: brushSize,
+        mode: activeMode,
+        color: activeColor,
+      };
+      setDragState({ type: 'brush', startX: nx, startY: ny });
+      setDraftStroke(stroke);
+      updateLoupe(e.clientX, e.clientY, nx, ny);
       return;
     }
 
     onSelectBox?.(null);
     setDragState({ type: 'create', startX: nx, startY: ny });
     setDraftRect({ x: nx, y: ny, width: 0, height: 0 });
+    updateLoupe(e.clientX, e.clientY, nx, ny);
   };
 
   const handlePointerMove = (e: React.PointerEvent) => {
+    if (pointersRef.current.has(e.pointerId)) {
+      pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
+
+    // Handle active two-finger pinch-to-zoom & pan
+    if (pointersRef.current.size === 2 && pinchStartRef.current) {
+      const pts = Array.from(pointersRef.current.values());
+      const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      const midX = (pts[0].x + pts[1].x) / 2;
+      const midY = (pts[0].y + pts[1].y) / 2;
+      const nextZoom = Math.max(
+        1,
+        Math.min(3.5, Number(((dist / pinchStartRef.current.dist) * pinchStartRef.current.zoom).toFixed(2)))
+      );
+      onChangeZoom?.(nextZoom);
+      if (nextZoom > 1) {
+        setPanOffset({
+          x: pinchStartRef.current.panX + (midX - pinchStartRef.current.midX),
+          y: pinchStartRef.current.panY + (midY - pinchStartRef.current.midY),
+        });
+      }
+      return;
+    }
+
     if (!dragState) return;
 
     if (dragState.type === 'pan' && dragState.origPan) {
@@ -145,6 +319,17 @@ export const RedactionCanvas: React.FC<RedactionCanvasProps> = ({
     }
 
     const { nx, ny } = getNormalizedPoint(e.clientX, e.clientY);
+    updateLoupe(e.clientX, e.clientY, nx, ny);
+
+    if (dragState.type === 'brush') {
+      setDraftStroke((prev) => {
+        if (!prev) return prev;
+        const last = prev.points[prev.points.length - 1];
+        if (last && Math.hypot(nx - last.x, ny - last.y) < 0.004) return prev;
+        return { ...prev, points: [...prev.points, { x: nx, y: ny }] };
+      });
+      return;
+    }
 
     if (dragState.type === 'create' || dragState.type === 'crop') {
       const x = Math.min(dragState.startX, nx);
@@ -171,9 +356,26 @@ export const RedactionCanvas: React.FC<RedactionCanvasProps> = ({
     }
   };
 
-  const handlePointerUp = () => {
+  const handlePointerUp = (e?: React.PointerEvent) => {
+    if (e) {
+      pointersRef.current.delete(e.pointerId);
+    }
+    if (pointersRef.current.size < 2) {
+      pinchStartRef.current = null;
+    }
+    setLoupeState(null);
+
     if (!dragState) return;
-    if (dragState.type === 'create' && draftRect && draftRect.width > 0.015 && draftRect.height > 0.015) {
+    if (dragState.type === 'brush' && draftStroke && draftStroke.points.length >= 1) {
+      triggerLightHaptic();
+      onChangeStrokes?.([...strokes, draftStroke]);
+    } else if (
+      dragState.type === 'create' &&
+      draftRect &&
+      draftRect.width > 0.015 &&
+      draftRect.height > 0.015
+    ) {
+      triggerLightHaptic();
       const newBox: RedactionBox = {
         id: `box-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         x: draftRect.x,
@@ -186,18 +388,26 @@ export const RedactionCanvas: React.FC<RedactionCanvasProps> = ({
       };
       onChangeBoxes([...boxes, newBox]);
       onSelectBox?.(newBox.id);
-    } else if (dragState.type === 'crop' && draftRect && draftRect.width > 0.05 && draftRect.height > 0.05) {
+    } else if (
+      dragState.type === 'crop' &&
+      draftRect &&
+      draftRect.width > 0.05 &&
+      draftRect.height > 0.05
+    ) {
+      triggerLightHaptic();
       onChangeCropRect?.(draftRect);
     }
     setDragState(null);
     setDraftRect(null);
+    setDraftStroke(null);
   };
 
   return (
-    <div
-      ref={containerRef}
-      className="relative w-full overflow-hidden rounded-2xl bg-graphite border border-borderdark flex items-center justify-center min-h-[220px] max-h-[44vh] select-none touch-none"
-    >
+    <div className="relative w-full">
+      <div
+        ref={containerRef}
+        className="relative w-full overflow-hidden rounded-2xl titanium-card flex items-center justify-center min-h-[220px] max-h-[44vh] select-none touch-none"
+      >
       <div
         className="relative inline-block transition-transform duration-75"
         style={{
@@ -207,13 +417,14 @@ export const RedactionCanvas: React.FC<RedactionCanvasProps> = ({
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
       >
         <canvas
           ref={protectedCanvasRef}
           className="block max-w-full max-h-[42vh] w-auto h-auto rounded-lg"
         />
 
-        {/* Before / After split overlay */}
+        {/* Before / After Luminous Split Beam */}
         {showBeforeAfter && (
           <>
             <div
@@ -225,22 +436,82 @@ export const RedactionCanvas: React.FC<RedactionCanvasProps> = ({
                 className="block w-full h-full object-contain"
               />
             </div>
+            <div className="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-obsidian/90 border border-solar/60 text-[10px] font-bold text-solar-bright pointer-events-none z-20">
+              {t('common.original')}
+            </div>
+            <div className="absolute top-2.5 right-2.5 px-2.5 py-0.5 rounded-full bg-obsidian/90 border border-emeraldbrand/60 text-[10px] font-bold text-emeraldbrand-bright pointer-events-none z-20">
+              {t('common.protected')}
+            </div>
             <div
-              className="absolute top-0 bottom-0 w-0.5 bg-emeraldbrand-bright pointer-events-none"
+              className="absolute top-0 bottom-0 w-0.5 bg-gradient-to-b from-luminous-bright via-emeraldbrand-bright to-luminous-bright pointer-events-none z-20 shadow-[0_0_14px_rgba(42,245,181,0.9)]"
               style={{ left: `${splitPos}%` }}
-            />
+            >
+              <div className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-7 h-7 rounded-full btn-primary-2027 flex items-center justify-center shadow-lg">
+                <MoveHorizontal className="w-4 h-4" />
+              </div>
+            </div>
             <input
               type="range"
               min={0}
               max={100}
               value={splitPos}
-              onChange={(e) => setSplitPos(Number(e.target.value))}
+              onChange={(e) => {
+                const next = Number(e.target.value);
+                if (Math.abs(next - 50) <= 1 && splitPos !== 50) triggerLightHaptic();
+                setSplitPos(next);
+              }}
               aria-label="Before and After comparison slider"
               className="absolute inset-x-4 bottom-3 z-30 accent-emerald-400 cursor-ew-resize"
               onPointerDown={(e) => e.stopPropagation()}
             />
           </>
         )}
+
+        {/* Suggested OCR / QR / Face HUD Corner Brackets Overlay */}
+        {!showBeforeAfter &&
+          suggestedBoxes.map((s, idx) => {
+            const isVision = s.source === 'vision';
+            const alignRight = isVision || idx % 2 === 1;
+            return (
+              <button
+                key={s.id}
+                type="button"
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  triggerLightHaptic();
+                  onToggleSuggestedBox?.(s.id);
+                }}
+                style={{
+                  left: `${s.x * 100}%`,
+                  top: `${s.y * 100}%`,
+                  width: `${s.width * 100}%`,
+                  height: `${s.height * 100}%`,
+                }}
+                className={`absolute rounded-sm border-[1.5px] border-dashed transition-all z-10 ${
+                  s.selected
+                    ? isVision
+                      ? 'border-luminous-bright bg-luminous/20 shadow-[0_0_12px_rgba(56,189,248,0.4)]'
+                      : 'border-solar-bright bg-solar/15 shadow-[0_0_10px_rgba(251,191,36,0.3)]'
+                    : 'border-slate-400/60 bg-slate-900/20 opacity-60'
+                }`}
+                aria-label={`Suggested region ${s.label || 'sensitive'}`}
+              >
+                {s.label && (
+                  <span
+                    className={`absolute -top-3.5 ${alignRight ? 'right-0' : 'left-0'} text-[8px] leading-none font-extrabold px-1 py-0.5 rounded whitespace-nowrap pointer-events-none border backdrop-blur-sm ${
+                      s.selected
+                        ? isVision
+                          ? 'bg-obsidian/92 text-luminous-bright border-luminous-bright/70'
+                          : 'bg-obsidian/92 text-solar-bright border-solar-bright/70'
+                        : 'bg-obsidian/85 text-slate-300 border-borderdark'
+                    }`}
+                  >
+                    {s.selected ? `✓ ${s.label}` : s.label}
+                  </span>
+                )}
+              </button>
+            );
+          })}
 
         {/* Interactive Handles for Existing Boxes */}
         {!showBeforeAfter &&
@@ -268,16 +539,17 @@ export const RedactionCanvas: React.FC<RedactionCanvasProps> = ({
                     boxId: box.id,
                     origBox: { ...box },
                   });
+                  updateLoupe(e.clientX, e.clientY, nx, ny);
                 }}
                 onPointerMove={handlePointerMove}
                 onPointerUp={handlePointerUp}
                 className={`absolute cursor-move rounded-sm transition-colors ${
                   isSelected
                     ? 'ring-2 ring-emeraldbrand-bright bg-emeraldbrand/10'
-                    : 'ring-1 ring-emeraldbrand/40 hover:ring-emeraldbrand'
+                    : 'ring-1 ring-luminous-bright/40 hover:ring-emeraldbrand'
                 }`}
               >
-                {box.label && (
+                {isSelected && box.label && (
                   <span className="absolute -top-5 left-0 text-[10px] font-bold px-1.5 py-0.5 rounded bg-obsidian/90 text-emeraldbrand-bright border border-emeraldbrand/40 whitespace-nowrap pointer-events-none">
                     {box.label}
                   </span>
@@ -289,6 +561,7 @@ export const RedactionCanvas: React.FC<RedactionCanvasProps> = ({
                       aria-label="Delete redaction box"
                       onPointerDown={(e) => {
                         e.stopPropagation();
+                        triggerLightHaptic();
                         onChangeBoxes(boxes.filter((b) => b.id !== box.id));
                         onSelectBox?.(null);
                       }}
@@ -308,6 +581,7 @@ export const RedactionCanvas: React.FC<RedactionCanvasProps> = ({
                           boxId: box.id,
                           origBox: { ...box },
                         });
+                        updateLoupe(e.clientX, e.clientY, nx, ny);
                       }}
                       onPointerMove={handlePointerMove}
                       onPointerUp={handlePointerUp}
@@ -330,8 +604,8 @@ export const RedactionCanvas: React.FC<RedactionCanvasProps> = ({
             }}
             className={`absolute pointer-events-none border-2 ${
               interactionMode === 'crop'
-                ? 'border-amber-400 bg-amber-400/15'
-                : 'border-emeraldbrand-bright bg-emeraldbrand/20'
+                ? 'border-solar-bright bg-solar/15'
+                : 'border-emeraldbrand-bright bg-emeraldbrand/20 shadow-[0_0_12px_rgba(0,229,153,0.35)]'
             }`}
           />
         )}
@@ -345,10 +619,32 @@ export const RedactionCanvas: React.FC<RedactionCanvasProps> = ({
               width: `${cropRect.width * 100}%`,
               height: `${cropRect.height * 100}%`,
             }}
-            className="absolute pointer-events-none border-2 border-dashed border-amber-400 bg-amber-400/10"
+            className="absolute pointer-events-none border-2 border-dashed border-solar-bright bg-solar/10"
           />
         )}
       </div>
+      </div>
+
+      {/* 2.5x Precision Magnifier Loupe Floating Glass Ring */}
+      {loupeState && !showBeforeAfter && (
+        <div
+          style={{
+            left: `${loupeState.containerX - 48}px`,
+            top: `${loupeState.containerY - 48}px`,
+          }}
+          className="absolute z-40 w-24 h-24 rounded-full pointer-events-none overflow-hidden border-2 border-emeraldbrand-bright shadow-[0_0_0_3px_rgba(56,189,248,0.32),0_16px_32px_rgba(0,0,0,0.82)]"
+        >
+          <canvas ref={loupeCanvasRef} className="w-full h-full block" />
+          {/* Precision Crosshair */}
+          <div className="absolute inset-0 flex items-center justify-center">
+            <div className="w-4 h-[1.5px] bg-emeraldbrand-bright/90" />
+            <div className="absolute h-4 w-[1.5px] bg-emeraldbrand-bright/90" />
+          </div>
+          <span className="absolute bottom-1 left-1/2 -translate-x-1/2 px-1.5 py-0.2 rounded-full bg-obsidian/90 text-[8px] font-black text-luminous-bright border border-luminous-bright/40">
+            2.5×
+          </span>
+        </div>
+      )}
     </div>
   );
 };

@@ -62,7 +62,7 @@ export const HistoryScreen: React.FC<HistoryScreenProps> = ({ onOpenTool }) => {
           {items.map((item) => (
             <div
               key={item.id}
-              className="flex items-center justify-between bg-surface border border-borderdark rounded-2xl px-4 py-3"
+              className="flex items-center justify-between titanium-card rounded-2xl px-4 py-3"
             >
               <button
                 type="button"

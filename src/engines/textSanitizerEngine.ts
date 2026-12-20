@@ -19,15 +19,29 @@ const PATTERNS: PatternSpec[] = [
     type: 'EMAIL',
     regex: /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g,
   },
+  // API Keys, Secret Tokens & Credentials
+  {
+    type: 'SECRET',
+    regex: /\b(?:sk-[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{20,}|ghp_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{16,})\b/g,
+  },
+  // International IBAN & Vehicle License Plates
+  {
+    type: 'ACCOUNT',
+    regex: /\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b/g,
+  },
+  {
+    type: 'PLATE',
+    regex: /\b\d{2}[A-Z]{1,2}\d?[-.\s]\d{3}[.\s]?\d{2}\b/g,
+  },
   // US Social Security Number (XXX-XX-XXXX)
   {
     type: 'ID',
     regex: /\b\d{3}-\d{2}-\d{4}\b/g,
   },
-  // US & International Phone Numbers + Vietnamese Phone Numbers
+  // US & International Phone Numbers + All Vietnamese Grouping Formats (4-3-3, 3-3-4, 4-2-2-2, continuous)
   {
     type: 'PHONE',
-    regex: /(?<!\d)(?:\+1[\s.-]?)?\(?\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}(?!\d)|(?<!\d)(?:\+84|84|0)(?:3|5|7|8|9)[0-9]{1}[.\-\s]?[0-9]{3}[.\-\s]?[0-9]{4}(?!\d)|(?<!\d)\+[1-9]\d{1,2}[\s.-]?\(?\d{2,4}\)?[\s.-]?\d{3,4}[\s.-]?\d{3,4}(?!\d)/g,
+    regex: /(?<!\d)(?:\+1[\s.-]?)?\(?\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}(?!\d)|(?<!\d)(?:\+84|84|0)[\s.-]?(?:3|5|7|8|9)(?:[\s.-]?\d){8}(?!\d)|(?<!\d)\+[1-9]\d{1,2}[\s.-]?\(?\d{2,4}\)?[\s.-]\d{3,4}[\s.-]?\d{3,4}(?!\d)/g,
   },
   // Credit / Debit card numbers (16 digits grouped)
   {

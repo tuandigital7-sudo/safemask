@@ -9,3 +9,5 @@ android/.gradle/
 android/build/
 .env
 .env.local
+store-assets-2027/
+*.tsbuildinfo

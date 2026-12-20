@@ -3,7 +3,6 @@ import {
   ArrowRight,
   Check,
   CheckCircle2,
-  Download,
   Globe,
   Lock,
   ShieldCheck,
@@ -28,11 +27,13 @@ const AppleMark: React.FC<{ className?: string }> = ({ className = 'w-6 h-6' }) 
   </svg>
 );
 
-const AndroidMark: React.FC<{ className?: string }> = ({ className = 'w-6 h-6' }) => (
+const GooglePlayMark: React.FC<{ className?: string }> = ({ className = 'w-6 h-6' }) => (
   <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
-    <path d="M17.6 9.48l1.84-3.18c.16-.31.04-.69-.26-.85-.29-.15-.65-.06-.83.22l-1.88 3.24a11.463 11.463 0 00-8.94 0L5.65 5.67c-.19-.28-.54-.37-.83-.22-.3.16-.42.54-.26.85l1.84 3.18C4.07 10.97 2.5 13.43 2.5 16.3h19c0-2.87-1.57-5.33-3.9-6.82zM8.5 13.8a1 1 0 110-2 1 1 0 010 2zm7 0a1 1 0 110-2 1 1 0 010 2z" />
+    <path d="M3.61 1.814L13.793 12 3.61 22.186a1.1 1.1 0 01-.61-.984V2.798c0-.419.236-.797.61-.984zm10.89 10.893l2.707 2.707-10.97 6.335 8.263-9.042zm3.54-1.995l2.37 1.368c.786.454.786 1.586 0 2.04l-2.37 1.368-2.99-2.388 2.99-2.388zM6.237 2.061l10.97 6.335-2.707 2.707-8.263-9.042z" />
   </svg>
 );
+
+const GOOGLE_PLAY_URL = 'https://play.google.com/store/apps/details?id=com.safemask.privacy';
 
 export const LandingApp: React.FC = () => {
   const [lang, setLang] = useState<Language>(initialLang);
@@ -101,7 +102,7 @@ export const LandingApp: React.FC = () => {
         },
         {
           q: 'Tôi có thể dùng SafeMask trên nền tảng nào?',
-          a: 'Dùng ngay Web App tại safemask.tuandigital.vn/web, cài trên iPhone/iPad qua Apple App Store, hoặc tải trực tiếp file Android APK ngay trên trang chủ.',
+          a: 'Phát hành trên 3 kênh chính thức: Web App dùng ngay tại safemask.tuandigital.vn/web, Apple App Store (iPhone & iPad) và Google Play (Android • PlayNova Labs).',
         },
       ]
     : [
@@ -115,7 +116,7 @@ export const LandingApp: React.FC = () => {
         },
         {
           q: 'Which platforms does SafeMask support?',
-          a: 'Launch immediately via the standalone Web App (/web), install on iOS via Apple App Store, or download the direct Android APK right here.',
+          a: 'Available across 3 official channels: Instant Web App (/web), Apple App Store (iOS & iPadOS), and Google Play (Android • PlayNova Labs).',
         },
       ];
 
@@ -146,7 +147,7 @@ export const LandingApp: React.FC = () => {
             </button>
             <a
               href="/web/"
-              className="px-4 py-2 rounded-xl bg-emeraldbrand hover:bg-emeraldbrand-soft text-obsidian font-extrabold text-xs transition shadow-emerald"
+              className="px-4 py-2 rounded-xl btn-primary-2027 font-extrabold text-xs transition"
             >
               {isVi ? 'Mở Web App' : 'Launch Web App'}
             </a>
@@ -157,22 +158,22 @@ export const LandingApp: React.FC = () => {
       <main className="max-w-6xl mx-auto px-5 py-8 sm:py-12 space-y-16">
         {/* PRO HERO BANNER WITH ALL 3 PLATFORM BUTTONS IMMEDIATELY ABOVE THE FOLD */}
         <section className="space-y-6">
-          <div className="relative overflow-hidden rounded-[36px] border border-emeraldbrand/45 bg-graphite p-7 sm:p-12 emerald-glow">
+          <div className="relative overflow-hidden rounded-[36px] glass-panel p-7 sm:p-12 emerald-glow">
             <img
               src="/art/hero-score.webp"
               alt="SafeMask Privacy Toolkit"
-              className="absolute inset-0 w-full h-full object-cover object-right opacity-60 pointer-events-none"
+              className="absolute inset-0 w-full h-full object-cover object-right opacity-70 pointer-events-none"
             />
-            <div className="absolute inset-0 bg-gradient-to-r from-obsidian via-obsidian/90 to-obsidian/35 pointer-events-none" />
+            <div className="absolute inset-0 bg-gradient-to-r from-obsidian via-obsidian/88 to-obsidian/30 pointer-events-none" />
             <div className="absolute inset-0 bg-gradient-to-t from-obsidian/90 via-transparent to-transparent pointer-events-none" />
 
             <div className="relative z-10 max-w-3xl space-y-6">
-              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emeraldbrand/15 border border-emeraldbrand/50 text-emeraldbrand-bright text-xs font-extrabold tracking-wide">
-                <ShieldCheck className="w-4 h-4" />
+              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-luminous/15 border border-luminous-bright/45 text-emeraldbrand-bright text-xs font-extrabold tracking-wide">
+                <ShieldCheck className="w-4 h-4 text-luminous-bright" />
                 <span>
                   {isVi
-                    ? '100% XỬ LÝ TRÊN THIẾT BỊ • KHÔNG UPLOAD SERVER'
-                    : '100% ON-DEVICE PRIVACY • ZERO CLOUD UPLOADS'}
+                    ? 'SAFEMASK 2.0 • 100% XỬ LÝ TRÊN THIẾT BỊ • KHÔNG UPLOAD SERVER'
+                    : 'SAFEMASK 2.0 • 100% ON-DEVICE PRIVACY • ZERO CLOUD UPLOADS'}
                 </span>
               </div>
 
@@ -188,10 +189,10 @@ export const LandingApp: React.FC = () => {
 
               {/* 3 HIGH-CONTRAST GLOWING PLATFORM BUTTONS RIGHT IN HERO */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 pt-3">
-                {/* 1. Web App (/web) — Brilliant Neon Emerald */}
+                {/* 1. Web App (/web) — 2027 Bio-Emerald -> Luminous Cyan */}
                 <a
                   href="/web/"
-                  className="group flex items-center gap-3.5 px-5 py-4 rounded-2xl bg-gradient-to-r from-[#00E676] to-[#10B981] hover:brightness-110 text-obsidian shadow-[0_0_36px_rgba(0,230,118,0.55)] ring-2 ring-[#34D399]/70 transition active:scale-[0.98]"
+                  className="group flex items-center gap-3.5 px-5 py-4 rounded-2xl btn-primary-2027 ring-2 ring-luminous-bright/60 transition active:scale-[0.98]"
                 >
                   <div className="w-11 h-11 rounded-xl bg-obsidian/15 flex items-center justify-center shrink-0">
                     <Globe className="w-6 h-6 text-obsidian" strokeWidth={2.4} />
@@ -228,24 +229,25 @@ export const LandingApp: React.FC = () => {
                   <ArrowRight className="w-5 h-5 ml-auto text-obsidian/70 shrink-0 group-hover:translate-x-1 transition-transform" />
                 </a>
 
-                {/* 3. Android APK Direct — Vivid Android Emerald-Teal Glow */}
+                {/* 3. Google Play (Official Android Store — PlayNova Labs) */}
                 <a
-                  href="/downloads/safemask-latest.apk"
-                  download
-                  className="group flex items-center gap-3.5 px-5 py-4 rounded-2xl bg-gradient-to-r from-[#064E3B] to-[#047857] hover:from-[#047857] hover:to-[#059669] border-2 border-[#00E676] text-white shadow-[0_0_32px_rgba(16,185,129,0.45)] transition active:scale-[0.98]"
+                  href={GOOGLE_PLAY_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="group flex items-center gap-3.5 px-5 py-4 rounded-2xl bg-gradient-to-r from-[#0B1933] to-[#102A45] hover:brightness-110 border-2 border-luminous-bright/70 text-white shadow-[0_0_32px_rgba(56,189,248,0.3)] transition active:scale-[0.98]"
                 >
-                  <div className="w-11 h-11 rounded-xl bg-[#00E676]/20 flex items-center justify-center shrink-0">
-                    <AndroidMark className="w-6 h-6 text-[#00E676]" />
+                  <div className="w-11 h-11 rounded-xl bg-luminous-bright/15 flex items-center justify-center shrink-0">
+                    <GooglePlayMark className="w-6 h-6 text-emeraldbrand-bright" />
                   </div>
                   <div className="text-left min-w-0">
-                    <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#6EE7B7]">
-                      APK • v1.0.0 • 6.6 MB
+                    <div className="text-[10px] font-extrabold uppercase tracking-wider text-luminous-soft">
+                      {isVi ? 'Android • CH Play' : 'Get it on'}
                     </div>
                     <div className="text-base font-black leading-tight truncate">
-                      {isVi ? 'Tải Android APK' : 'Android APK'}
+                      Google Play
                     </div>
                   </div>
-                  <Download className="w-5 h-5 ml-auto text-[#00E676] shrink-0" />
+                  <ArrowRight className="w-5 h-5 ml-auto text-luminous-bright shrink-0 group-hover:translate-x-1 transition-transform" />
                 </a>
               </div>
             </div>
@@ -257,7 +259,7 @@ export const LandingApp: React.FC = () => {
               { k: '100%', v: isVi ? 'Xử lý trên máy' : 'On-Device Core' },
               { k: '0', v: isVi ? 'Upload máy chủ' : 'Server Uploads' },
               { k: '0–100', v: isVi ? 'Chấm điểm ảnh' : 'Privacy Score' },
-              { k: '3', v: isVi ? 'Web · iOS · APK' : 'Web · iOS · APK' },
+              { k: '3', v: 'Web App · App Store · Google Play' },
             ].map((stat) => (
               <div
                 key={stat.k}
@@ -350,7 +352,7 @@ export const LandingApp: React.FC = () => {
                   </li>
                   <li className="flex items-center gap-2">
                     <Check className="w-4 h-4 text-emeraldbrand-bright shrink-0" />
-                    <span>{isVi ? 'Tích hợp Apple StoreKit Pro' : 'Apple StoreKit Pro ready'}</span>
+                    <span>{isVi ? 'Phát hành chính thức trên App Store' : 'Official App Store verified release'}</span>
                   </li>
                 </ul>
               </div>
@@ -365,45 +367,46 @@ export const LandingApp: React.FC = () => {
               </a>
             </div>
 
-            {/* CARD 3: ANDROID APK */}
+            {/* CARD 3: GOOGLE PLAY (OFFICIAL ANDROID CHANNEL) */}
             <div className="relative rounded-3xl p-6 bg-surface border border-emeraldbrand/40 hover:border-emeraldbrand flex flex-col justify-between gap-6 transition">
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
                   <div className="w-12 h-12 rounded-2xl bg-emeraldbrand/15 border border-emeraldbrand/40 flex items-center justify-center">
-                    <AndroidMark className="w-6 h-6 text-emeraldbrand-bright" />
+                    <GooglePlayMark className="w-6 h-6 text-emeraldbrand-bright" />
                   </div>
                   <span className="px-3 py-1 rounded-full bg-emeraldbrand/15 border border-emeraldbrand/40 text-emeraldbrand-bright text-[11px] font-extrabold uppercase">
-                    v1.0.0 • 6.6 MB
+                    PlayNova Labs
                   </span>
                 </div>
                 <div>
-                  <h3 className="text-xl font-black text-white">Android APK</h3>
+                  <h3 className="text-xl font-black text-white">Google Play</h3>
                   <p className="text-xs text-slate-400 mt-1">
-                    {isVi ? 'Cài trực tiếp file .apk chính chủ' : 'Official Direct .apk Package'}
+                    {isVi ? 'Ứng dụng Android chính thức (CH Play)' : 'Official Android App on Google Play'}
                   </p>
                 </div>
                 <ul className="space-y-2 text-xs text-slate-300">
                   <li className="flex items-center gap-2">
                     <Check className="w-4 h-4 text-emeraldbrand-bright shrink-0" />
-                    <span>{isVi ? 'Tải & cài ngay, không chờ Google Play' : 'Install immediately — zero store delay'}</span>
+                    <span>{isVi ? 'Chuẩn bảo vệ Play Protect chính thức' : 'Verified Google Play Protect security'}</span>
                   </li>
                   <li className="flex items-center gap-2">
                     <Check className="w-4 h-4 text-emeraldbrand-bright shrink-0" />
-                    <span>{isVi ? 'Tự động build sạch từ GitHub Actions' : 'Auto-built cleanly via GitHub Actions'}</span>
+                    <span>{isVi ? 'Cập nhật tự động qua Google Play' : 'Seamless automatic store updates'}</span>
                   </li>
                   <li className="flex items-center gap-2">
                     <Check className="w-4 h-4 text-emeraldbrand-bright shrink-0" />
-                    <span>{isVi ? 'Hỗ trợ mọi dòng máy Android' : 'Works on all modern Android devices'}</span>
+                    <span>{isVi ? 'Tối ưu cho điện thoại & máy tính bảng Android' : 'Optimized for modern Android phones & tablets'}</span>
                   </li>
                 </ul>
               </div>
               <a
-                href="/downloads/safemask-latest.apk"
-                download
+                href={GOOGLE_PLAY_URL}
+                target="_blank"
+                rel="noopener noreferrer"
                 className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-[#064E3B] to-[#047857] hover:brightness-110 border-2 border-[#00E676] text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-[0_0_24px_rgba(16,185,129,0.35)] transition"
               >
-                <Download className="w-4 h-4 text-[#00E676]" />
-                <span>{isVi ? 'Tải File APK Ngay' : 'Download Android APK'}</span>
+                <GooglePlayMark className="w-4 h-4 text-[#00E676]" />
+                <span>{isVi ? 'Tải trên Google Play' : 'Get it on Google Play'}</span>
               </a>
             </div>
           </div>
@@ -500,11 +503,13 @@ export const LandingApp: React.FC = () => {
       </main>
 
       <footer className="border-t border-borderdark py-8 text-center text-xs text-slate-500 space-y-2">
-        <p>SafeMask – Privacy Toolkit • Hide it. Share it. Stay safe.</p>
-        <div className="flex items-center justify-center gap-4 text-slate-400">
-          <a href="/web/" className="hover:text-emeraldbrand-bright">Web App (/web)</a>
+        <p>SafeMask – Privacy Toolkit • Hide it. Share it. Stay safe. • Published by PlayNova Labs</p>
+        <div className="flex flex-wrap items-center justify-center gap-4 text-slate-400">
+          <a href="/web/" className="hover:text-emeraldbrand-bright">Web App</a>
           <span>•</span>
-          <a href="/downloads/safemask-latest.apk" download className="hover:text-emeraldbrand-bright">Android APK</a>
+          <a href="https://apps.apple.com/app/id6838570167" target="_blank" rel="noopener noreferrer" className="hover:text-emeraldbrand-bright">App Store</a>
+          <span>•</span>
+          <a href={GOOGLE_PLAY_URL} target="_blank" rel="noopener noreferrer" className="hover:text-emeraldbrand-bright">Google Play</a>
           <span>•</span>
           <a href="/privacy/" className="hover:text-emeraldbrand-bright">Privacy Policy</a>
           <span>•</span>

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import {
   ArrowLeft,
   Clock,
@@ -17,19 +17,30 @@ import { HomeScreen } from './screens/HomeScreen';
 import { HistoryScreen } from './screens/HistoryScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { ImageShieldScreen } from './screens/ImageShieldScreen';
-import { SmartOcrScreen } from './screens/SmartOcrScreen';
 import { TextSanitizerScreen } from './screens/TextSanitizerScreen';
-import { PdfShieldScreen } from './screens/PdfShieldScreen';
 import { MetadataCleanerScreen } from './screens/MetadataCleanerScreen';
 import { BatchShieldScreen } from './screens/BatchShieldScreen';
-import { PrivacyCheckScreen } from './screens/PrivacyCheckScreen';
-import { PrivacyScoreScreen } from './screens/PrivacyScoreScreen';
 import { PaywallScreen } from './screens/PaywallScreen';
 import { LegalScreen } from './screens/LegalScreen';
+
+const SmartOcrScreen = lazy(() =>
+  import('./screens/SmartOcrScreen').then((m) => ({ default: m.SmartOcrScreen }))
+);
+const PdfShieldScreen = lazy(() =>
+  import('./screens/PdfShieldScreen').then((m) => ({ default: m.PdfShieldScreen }))
+);
+const PrivacyCheckScreen = lazy(() =>
+  import('./screens/PrivacyCheckScreen').then((m) => ({ default: m.PrivacyCheckScreen }))
+);
+const PrivacyScoreScreen = lazy(() =>
+  import('./screens/PrivacyScoreScreen').then((m) => ({ default: m.PrivacyScoreScreen }))
+);
 import { billingService } from './services/billing/BillingService';
 import { ENABLE_STORE_PAYWALL } from './config/pricing';
 import { trackEvent } from './services/analytics';
 import { getFavoriteTools, toggleFavoriteTool } from './services/history';
+import { checkAndApplyCloudOta } from './services/otaService';
+import { triggerLightHaptic } from './services/haptics';
 
 const ONBOARDING_KEY = 'safemask_onboarding_done_v1';
 
@@ -68,8 +79,10 @@ export const App: React.FC = () => {
 
     if (Capacitor.isNativePlatform()) {
       StatusBar.setStyle({ style: Style.Dark }).catch(() => {});
-      StatusBar.setBackgroundColor({ color: '#080A0D' }).catch(() => {});
+      StatusBar.setBackgroundColor({ color: '#050811' }).catch(() => {});
     }
+
+    checkAndApplyCloudOta().catch(() => {});
 
     const onBeforeInstall = (e: Event) => {
       e.preventDefault();
@@ -140,22 +153,28 @@ export const App: React.FC = () => {
 
   return (
     <div className="h-[100dvh] w-full bg-obsidian text-slate-100 flex flex-col max-w-lg mx-auto relative overflow-hidden">
-      {/* Top App Bar */}
-      <header className="shrink-0 z-30 bg-obsidian/95 backdrop-blur-md border-b border-borderdark/70 px-4 py-2.5 safe-top flex items-center justify-between">
+      {/* Top App Bar (2027 Luminous Midnight Titanium) */}
+      <header className="shrink-0 z-30 bg-obsidian/90 backdrop-blur-xl border-b border-borderdark/70 px-4 py-2.5 safe-top flex items-center justify-between">
         {isSubScreen ? (
           <button
             type="button"
-            onClick={() => setRoute('home')}
-            className="inline-flex items-center gap-2 text-sm font-semibold text-slate-200 hover:text-white"
+            onClick={() => {
+              triggerLightHaptic();
+              setRoute('home');
+            }}
+            className="inline-flex items-center gap-2 text-sm font-bold text-slate-100 hover:text-white"
           >
             <ArrowLeft className="w-5 h-5 text-emeraldbrand-bright" />
-            <span className="truncate max-w-[220px]">{getHeaderTitle()}</span>
+            <span className="truncate max-w-[230px]">{getHeaderTitle()}</span>
           </button>
         ) : (
           <div className="flex items-center gap-2.5">
             <SafeMaskLogo size={32} />
             <span className="font-extrabold tracking-tight text-lg text-white">
               {t('app.name')}
+            </span>
+            <span className="px-2 py-0.5 rounded-full bg-emeraldbrand/15 border border-luminous-bright/35 text-[10px] font-black text-emeraldbrand-bright tracking-wider">
+              2.0
             </span>
           </div>
         )}
@@ -233,22 +252,30 @@ export const App: React.FC = () => {
             onOpenPaywall={() => openTool('paywall')}
           />
         )}
-        {route === 'smart-ocr' && <SmartOcrScreen isPro={entitlement.isPro} />}
-        {route === 'text-sanitizer' && <TextSanitizerScreen />}
-        {route === 'pdf-shield' && (
-          <PdfShieldScreen isPro={entitlement.isPro} onOpenPaywall={() => openTool('paywall')} />
-        )}
-        {route === 'metadata-cleaner' && <MetadataCleanerScreen />}
-        {route === 'batch-shield' && (
-          <BatchShieldScreen isPro={entitlement.isPro} onOpenPaywall={() => openTool('paywall')} />
-        )}
-        {route === 'privacy-check' && <PrivacyCheckScreen onNavigate={openTool} />}
-        {route === 'privacy-score' && (
-          <PrivacyScoreScreen
-            isPro={entitlement.isPro}
-            onOpenPaywall={() => openTool('paywall')}
-          />
-        )}
+        <Suspense
+          fallback={
+            <div className="py-12 text-center text-xs text-slate-400 animate-pulse">
+              {t('common.loading')}
+            </div>
+          }
+        >
+          {route === 'smart-ocr' && <SmartOcrScreen isPro={entitlement.isPro} />}
+          {route === 'text-sanitizer' && <TextSanitizerScreen />}
+          {route === 'pdf-shield' && (
+            <PdfShieldScreen isPro={entitlement.isPro} onOpenPaywall={() => openTool('paywall')} />
+          )}
+          {route === 'metadata-cleaner' && <MetadataCleanerScreen />}
+          {route === 'batch-shield' && (
+            <BatchShieldScreen isPro={entitlement.isPro} onOpenPaywall={() => openTool('paywall')} />
+          )}
+          {route === 'privacy-check' && <PrivacyCheckScreen onNavigate={openTool} />}
+          {route === 'privacy-score' && (
+            <PrivacyScoreScreen
+              isPro={entitlement.isPro}
+              onOpenPaywall={() => openTool('paywall')}
+            />
+          )}
+        </Suspense>
         {route === 'paywall' && (
           <PaywallScreen
             entitlement={entitlement}
@@ -261,10 +288,10 @@ export const App: React.FC = () => {
         {route === 'legal-terms' && <LegalScreen kind="terms" />}
       </main>
 
-      {/* Bottom Tab Bar (Mobile-First One-Hand Ergonomics) */}
+      {/* Floating Titanium Glass Bottom Dock (2027 Concept — Zero Scroll Fit) */}
       {!isSubScreen && (
-        <nav className="shrink-0 z-30 bg-graphite/95 backdrop-blur-lg border-t border-borderdark safe-bottom">
-          <div className="max-w-lg mx-auto grid grid-cols-3 px-4 py-1.5">
+        <nav className="shrink-0 z-30 px-4 pt-1 pb-2 safe-bottom bg-obsidian/85 backdrop-blur-xl">
+          <div className="max-w-md mx-auto grid grid-cols-3 p-1 rounded-full glass-panel">
             {(
               [
                 { id: 'home', label: t('nav.home'), icon: Home },
@@ -278,13 +305,18 @@ export const App: React.FC = () => {
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => setTab(item.id)}
-                  className={`flex flex-col items-center justify-center gap-1 py-1.5 rounded-2xl transition ${
-                    active ? 'text-emeraldbrand-bright' : 'text-slate-400 hover:text-slate-200'
+                  onClick={() => {
+                    triggerLightHaptic();
+                    setTab(item.id);
+                  }}
+                  className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-full transition-all ${
+                    active
+                      ? 'bg-gradient-to-r from-emeraldbrand/25 to-luminous-bright/20 border border-luminous-bright/40 text-emeraldbrand-bright shadow-[0_0_16px_rgba(0,229,153,0.22)]'
+                      : 'text-slate-400 hover:text-slate-200 border border-transparent'
                   }`}
                 >
-                  <Icon className="w-5 h-5" strokeWidth={active ? 2.4 : 1.8} />
-                  <span className="text-[11px] font-semibold">{item.label}</span>
+                  <Icon className="w-4 h-4" strokeWidth={active ? 2.4 : 1.9} />
+                  <span className="text-[11px] font-bold">{item.label}</span>
                 </button>
               );
             })}

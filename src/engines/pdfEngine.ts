@@ -1,8 +1,8 @@
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { jsPDF } from 'jspdf';
-import type { RedactionBox } from '../types';
-import { applyRedactionBoxesToCanvas } from './redactionEngine';
+import type { RedactionBox, RedactionStroke } from '../types';
+import { applyRedactionBoxesToCanvas, applyRedactionStrokesToCanvas } from './redactionEngine';
 
 // Configure local bundled worker (zero external CDN required)
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
@@ -12,7 +12,7 @@ export interface LoadedPdf {
   numPages: number;
 }
 
-export async function loadPdfFromFile(file: File): Promise<LoadedPdf> {
+export async function loadPdfFromFile(file: File | Blob): Promise<LoadedPdf> {
   const arrayBuffer = await file.arrayBuffer();
   const loadingTask = pdfjsLib.getDocument({ data: arrayBuffer });
   const doc = await loadingTask.promise;
@@ -20,6 +20,34 @@ export async function loadPdfFromFile(file: File): Promise<LoadedPdf> {
     doc,
     numPages: doc.numPages,
   };
+}
+
+/**
+ * Extracts selectable text locally from up to `maxPages` of a PDF file/blob.
+ * Used by Privacy Check to detect exposed PII inside PDFs and to verify
+ * that rasterized redacted PDFs contain 0 recoverable text characters.
+ */
+export async function extractPdfTextLocal(
+  file: File | Blob,
+  maxPages = 10
+): Promise<{ text: string; numPages: number }> {
+  const loaded = await loadPdfFromFile(file);
+  try {
+    const limit = Math.min(loaded.numPages, maxPages);
+    const chunks: string[] = [];
+    for (let p = 1; p <= limit; p++) {
+      const page = await loaded.doc.getPage(p);
+      const content = await page.getTextContent();
+      const pageText = content.items
+        .map((item) => ('str' in item ? item.str : ''))
+        .join(' ')
+        .trim();
+      if (pageText) chunks.push(pageText);
+    }
+    return { text: chunks.join('\n'), numPages: loaded.numPages };
+  } finally {
+    await loaded.doc.destroy();
+  }
 }
 
 export async function renderPdfPageToCanvas(
@@ -50,7 +78,8 @@ export async function exportRasterizedRedactedPdf(
   doc: pdfjsLib.PDFDocumentProxy,
   pageRedactions: Record<number, RedactionBox[]>,
   maxPages: number,
-  onProgress?: (current: number, total: number) => void
+  onProgress?: (current: number, total: number) => void,
+  pageStrokes?: Record<number, RedactionStroke[]>
 ): Promise<Blob> {
   const totalPages = Math.min(doc.numPages, maxPages);
   let pdf: jsPDF | null = null;
@@ -61,7 +90,9 @@ export async function exportRasterizedRedactedPdf(
     const ctx = canvas.getContext('2d');
     if (ctx) {
       const boxes = pageRedactions[p] || [];
+      const strokes = pageStrokes?.[p] || [];
       applyRedactionBoxesToCanvas(ctx, canvas.width, canvas.height, boxes);
+      applyRedactionStrokesToCanvas(ctx, canvas.width, canvas.height, strokes);
     }
 
     const imgData = canvas.toDataURL('image/jpeg', 0.9);

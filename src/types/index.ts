@@ -29,8 +29,23 @@ export interface RedactionBox {
   mode: RedactionMode;
   color?: string;
   label?: string;
-  source?: 'manual' | 'ocr';
+  source?: 'manual' | 'ocr' | 'vision';
   selected?: boolean;
+}
+
+export interface RedactionStrokePoint {
+  /** Normalized coordinates (0..1) relative to image dimensions */
+  x: number;
+  y: number;
+}
+
+export interface RedactionStroke {
+  id: string;
+  points: RedactionStrokePoint[];
+  /** Normalized brush thickness relative to min(width, height), e.g. 0.045 */
+  size: number;
+  mode: RedactionMode;
+  color?: string;
 }
 
 export type WatermarkPosition = 'center' | 'diagonal' | 'tiled' | 'bottom-right' | 'top-left';
@@ -71,6 +86,8 @@ export type SensitiveEntityType =
   | 'DOB'
   | 'PASSPORT'
   | 'CARD'
+  | 'PLATE'
+  | 'SECRET'
   | 'CUSTOM';
 
 export interface DetectedEntity {

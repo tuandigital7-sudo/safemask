@@ -43,6 +43,32 @@ const SENSITIVE_KEYS = new Set([
   'HostComputer',
 ]);
 
+/**
+ * Intrinsic raster image structural header fields (such as PNG IHDR width/height/bit-depth
+ * or standard pixel color space descriptors) that are required to decode an image and are
+ * NOT privacy-sensitive EXIF/GPS/IPTC/XMP metadata.
+ */
+const INTRINSIC_RASTER_HEADER_KEYS = new Set([
+  'ImageWidth',
+  'ImageHeight',
+  'BitDepth',
+  'ColorType',
+  'Compression',
+  'Filter',
+  'Interlace',
+  'SRGBRenderingIntent',
+  'Gamma',
+  'PixelsPerUnitX',
+  'PixelsPerUnitY',
+  'PixelUnits',
+  'ColorSpace',
+  'ComponentsConfiguration',
+  'YCbCrSubSampling',
+  'YCbCrPositioning',
+  'ExifImageWidth',
+  'ExifImageHeight',
+]);
+
 function formatMetaValue(val: unknown): string {
   if (val instanceof Date) return val.toISOString();
   if (Array.isArray(val)) return val.slice(0, 6).join(', ');
@@ -69,7 +95,11 @@ export async function inspectImageMetadata(file: File | Blob): Promise<MetadataI
     }
 
     const entries = Object.entries(parsed).filter(
-      ([, v]) => v !== undefined && v !== null && v !== ''
+      ([k, v]) =>
+        v !== undefined &&
+        v !== null &&
+        v !== '' &&
+        !INTRINSIC_RASTER_HEADER_KEYS.has(k)
     );
 
     const fields: MetadataField[] = entries.slice(0, 35).map(([key, val]) => ({
@@ -101,12 +131,15 @@ export async function inspectImageMetadata(file: File | Blob): Promise<MetadataI
 
 /**
  * Strips EXIF/GPS metadata by re-encoding pixel data through HTML5 Canvas,
- * then re-inspects the ACTUAL exported Blob with `exifr` to verify cleanliness.
+ * preserving PNG transparency when input is PNG, then re-inspects the ACTUAL
+ * exported Blob to verify cleanliness.
  */
 export async function stripAndVerifyMetadata(
   file: File,
-  mimeType: 'image/jpeg' | 'image/png' = 'image/jpeg'
+  mimeType?: 'image/jpeg' | 'image/png'
 ): Promise<MetadataCleanResult> {
+  const targetMime: 'image/jpeg' | 'image/png' =
+    mimeType ?? (file.type === 'image/png' ? 'image/png' : 'image/jpeg');
   const before = await inspectImageMetadata(file);
   const img = await loadImageFromFile(file);
 
@@ -115,13 +148,17 @@ export async function stripAndVerifyMetadata(
   canvas.height = img.naturalHeight;
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Canvas context unavailable');
+  if (targetMime === 'image/jpeg') {
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
   ctx.drawImage(img, 0, 0);
 
   const cleanedBlob = await new Promise<Blob>((resolve, reject) => {
     canvas.toBlob(
       (b) => (b ? resolve(b) : reject(new Error('Failed to export clean image'))),
-      mimeType,
-      mimeType === 'image/jpeg' ? 0.94 : undefined
+      targetMime,
+      targetMime === 'image/jpeg' ? 0.94 : undefined
     );
   });
 

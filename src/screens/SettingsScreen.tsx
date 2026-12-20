@@ -17,6 +17,7 @@ import {
 } from '../services/analytics';
 import { clearAllHistory } from '../services/history';
 import { ENABLE_STORE_PAYWALL } from '../config/pricing';
+import { CURRENT_BUNDLE_VERSION, purgeAllLocalVaultData } from '../services/otaService';
 
 interface SettingsScreenProps {
   entitlement: EntitlementState;
@@ -34,9 +35,10 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ entitlement, onN
     setAnalyticsConsent(next);
   };
 
-  const handleClearData = () => {
+  const handleClearData = async () => {
     clearAllHistory();
     clearLocalAnalytics();
+    await purgeAllLocalVaultData();
     setClearedToast(true);
     setTimeout(() => setClearedToast(false), 2000);
   };
@@ -176,8 +178,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ entitlement, onN
         </button>
       </div>
 
-      <p className="text-center text-[11px] text-slate-500">
-        SafeMask • {t('settings.version')}
+      <p className="text-center text-[11px] text-slate-400">
+        SafeMask • {t('settings.version')} • OTA {CURRENT_BUNDLE_VERSION}
       </p>
     </div>
   );

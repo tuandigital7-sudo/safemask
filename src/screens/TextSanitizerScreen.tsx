@@ -20,6 +20,7 @@ import {
 } from '../engines/textSanitizerEngine';
 import { trackEvent } from '../services/analytics';
 import { addHistoryEntry } from '../services/history';
+import { triggerLightHaptic, triggerSuccessHaptic } from '../services/haptics';
 
 const SAMPLE_VI =
   'Chào anh Minh, liên hệ tôi qua 0987654321, email nguyenvana@gmail.com. CCCD: 034092001234, STK: 19034567890123. Địa chỉ: 45 Lê Lợi, TP Thái Bình.';
@@ -119,10 +120,26 @@ export const TextSanitizerScreen: React.FC = () => {
 
   const handleRestore = () => {
     if (!outputText) return;
+    triggerSuccessHaptic();
     const restored = restoreSanitizedText(outputText, sessionMappingRef.current);
     setOutputText(restored);
     setRestoredNotice(true);
     setTimeout(() => setRestoredNotice(false), 2200);
+  };
+
+  const handlePasteAiReplyAndRestore = async () => {
+    try {
+      const clip = await navigator.clipboard.readText();
+      if (clip) {
+        triggerSuccessHaptic();
+        const restored = restoreSanitizedText(clip, sessionMappingRef.current);
+        setOutputText(restored);
+        setRestoredNotice(true);
+        setTimeout(() => setRestoredNotice(false), 2200);
+      }
+    } catch {
+      handleRestore();
+    }
   };
 
   const handleReset = () => {
@@ -137,10 +154,15 @@ export const TextSanitizerScreen: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      <p className="text-xs text-slate-400">{t('text.subtitle')}</p>
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-xs text-slate-300/85">{t('text.subtitle')}</p>
+        <span className="px-2.5 py-0.5 rounded-full bg-luminous/15 border border-luminous-bright/35 text-[10px] font-extrabold text-emeraldbrand-bright shrink-0">
+          OFFLINE
+        </span>
+      </div>
 
       {/* Input Area */}
-      <div className="bg-surface border border-borderdark rounded-2xl p-3.5 space-y-3">
+      <div className="titanium-card rounded-2xl p-3.5 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <button
             type="button"
@@ -184,8 +206,11 @@ export const TextSanitizerScreen: React.FC = () => {
         <button
           type="button"
           disabled={!inputText.trim()}
-          onClick={() => runScan(inputText)}
-          className="w-full py-3 rounded-xl bg-emeraldbrand hover:bg-emeraldbrand-soft text-obsidian font-bold text-sm flex items-center justify-center gap-2 disabled:opacity-40 transition"
+          onClick={() => {
+            triggerSuccessHaptic();
+            runScan(inputText);
+          }}
+          className="w-full py-3 rounded-xl btn-primary-2027 font-extrabold text-sm flex items-center justify-center gap-2 disabled:opacity-40 transition"
         >
           <Sparkles className="w-4 h-4" />
           {t('text.scan')}
@@ -193,7 +218,7 @@ export const TextSanitizerScreen: React.FC = () => {
       </div>
 
       {/* Detected Entities & Custom Mask */}
-      <div className="bg-surface border border-borderdark rounded-2xl p-4 space-y-3">
+      <div className="titanium-card rounded-2xl p-4 space-y-3">
         <div className="flex items-center justify-between">
           <span className="text-xs font-bold text-white">
             {t('text.detectedTitle')} ({entities.length})
@@ -222,14 +247,18 @@ export const TextSanitizerScreen: React.FC = () => {
           <p className="text-xs text-slate-500">{t('text.noItems')}</p>
         ) : (
           <div className="flex flex-wrap gap-2">
-            {entities.map((ent) => (
+            {entities.map((ent, idx) => (
               <button
                 key={ent.id}
                 type="button"
-                onClick={() => toggleEntity(ent.id)}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs border transition ${
+                style={{ animationDelay: `${Math.min(idx * 35, 240)}ms` }}
+                onClick={() => {
+                  triggerLightHaptic();
+                  toggleEntity(ent.id);
+                }}
+                className={`token-pop inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs border transition ${
                   ent.enabled
-                    ? 'bg-emeraldbrand/20 border-emeraldbrand text-emeraldbrand-bright font-semibold'
+                    ? 'bg-emeraldbrand/20 border-luminous-bright/60 text-emeraldbrand-bright font-bold shadow-[0_0_12px_rgba(0,229,153,0.18)]'
                     : 'bg-graphite border-borderdark text-slate-400 line-through'
                 }`}
               >
@@ -263,14 +292,23 @@ export const TextSanitizerScreen: React.FC = () => {
 
       {/* Sanitized Output */}
       {outputText && (
-        <div className="bg-surface border border-emeraldbrand/40 rounded-2xl p-4 space-y-3">
-          <div className="flex items-center justify-between">
+        <div className="titanium-card rounded-2xl p-4 space-y-3 border border-emeraldbrand/40">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
             <span className="text-xs font-bold text-emeraldbrand-bright">
               {t('text.outputTitle')}
             </span>
-            {restoredNotice && (
-              <span className="text-[11px] text-amber-300">{t('text.restored')}</span>
-            )}
+            <div className="flex items-center gap-2">
+              {restoredNotice && (
+                <span className="text-[11px] font-semibold text-solar-bright">{t('text.restored')}</span>
+              )}
+              <button
+                type="button"
+                onClick={handlePasteAiReplyAndRestore}
+                className="px-2.5 py-1 rounded-lg bg-graphite border border-luminous-bright/40 text-[11px] font-bold text-luminous-bright hover:border-emeraldbrand-bright transition"
+              >
+                {t('text.pasteAiReply')}
+              </button>
+            </div>
           </div>
           <textarea
             value={outputText}
@@ -291,7 +329,7 @@ export const TextSanitizerScreen: React.FC = () => {
               <button
                 type="button"
                 onClick={handleCopy}
-                className="py-3.5 rounded-2xl bg-emeraldbrand hover:bg-emeraldbrand-soft text-obsidian font-extrabold text-xs flex items-center justify-center gap-1.5 emerald-glow"
+                className="py-3.5 rounded-2xl btn-primary-2027 font-extrabold text-xs flex items-center justify-center gap-1.5"
               >
                 {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
                 {copied ? t('common.copied') : t('text.copySafe')}

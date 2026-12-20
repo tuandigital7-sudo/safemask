@@ -1,16 +1,19 @@
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 import {
   CheckCircle2,
   Download,
   Layers,
   Lock,
   Play,
+  ShieldCheck,
   Trash2,
   XCircle,
 } from 'lucide-react';
+import type { SavedWatermarkPreset } from '../types';
 import { useI18n } from '../i18n/I18nContext';
 import { StickyActionBar } from '../components/StickyActionBar';
-import { PRICING_CONFIG } from '../config/pricing';
+import { ENABLE_STORE_PAYWALL, PRICING_CONFIG } from '../config/pricing';
 import {
   loadImageFromFile,
   renderProtectedImage,
@@ -29,16 +32,83 @@ interface ProcessedItem {
   blob: Blob;
 }
 
+const BUILTIN_BATCH_PRESETS: SavedWatermarkPreset[] = [
+  {
+    id: 'builtin-verify-en',
+    name: 'FOR VERIFICATION ONLY',
+    config: {
+      enabled: true,
+      text: 'FOR VERIFICATION ONLY',
+      position: 'tiled',
+      fontSize: 26,
+      opacity: 0.26,
+      color: '#10B981',
+      rotation: -28,
+      fontFamily: 'sans-serif',
+      includeTimestamp: true,
+    },
+  },
+  {
+    id: 'builtin-confidential',
+    name: 'CONFIDENTIAL',
+    config: {
+      enabled: true,
+      text: 'CONFIDENTIAL',
+      position: 'diagonal',
+      fontSize: 38,
+      opacity: 0.3,
+      color: '#FFFFFF',
+      rotation: -28,
+      fontFamily: 'sans-serif',
+      includeTimestamp: false,
+    },
+  },
+  {
+    id: 'builtin-no-ai',
+    name: 'NO AI TRAINING',
+    config: {
+      enabled: true,
+      text: 'NO AI TRAINING • PERSONAL USE',
+      position: 'tiled',
+      fontSize: 24,
+      opacity: 0.24,
+      color: '#34D399',
+      rotation: -25,
+      fontFamily: 'sans-serif',
+      includeTimestamp: false,
+    },
+  },
+  {
+    id: 'builtin-verify-vi',
+    name: 'CHỈ DÙNG ĐỂ XÁC MINH',
+    config: {
+      enabled: true,
+      text: 'CHỈ DÙNG ĐỂ XÁC MINH',
+      position: 'tiled',
+      fontSize: 26,
+      opacity: 0.26,
+      color: '#10B981',
+      rotation: -28,
+      fontFamily: 'sans-serif',
+      includeTimestamp: true,
+    },
+  },
+];
+
 export const BatchShieldScreen: React.FC<BatchShieldScreenProps> = ({ isPro, onOpenPaywall }) => {
   const { t } = useI18n();
   const fileRef = useRef<HTMLInputElement>(null);
   const cancelRef = useRef(false);
 
   const [files, setFiles] = useState<File[]>([]);
-  const [stripMeta, setStripMeta] = useState(true);
+  const [highResMode, setHighResMode] = useState(false);
   const [applyWm, setApplyWm] = useState(true);
-  const presets = getSavedWatermarkPresets();
-  const [selectedPresetId, setSelectedPresetId] = useState(presets[0]?.id || '');
+
+  const presets = useMemo(() => {
+    const custom = getSavedWatermarkPresets();
+    return [...custom, ...BUILTIN_BATCH_PRESETS];
+  }, []);
+  const [selectedPresetId, setSelectedPresetId] = useState(presets[0]?.id || 'builtin-verify-en');
 
   const [isRunning, setIsRunning] = useState(false);
   const [currentIdx, setCurrentIdx] = useState(0);
@@ -82,13 +152,19 @@ export const BatchShieldScreen: React.FC<BatchShieldScreenProps> = ({ isPro, onO
       const f = files[i];
       try {
         const img = await loadImageFromFile(f);
-        const blob = await renderProtectedImage(img, {
-          boxes: [],
-          watermark: applyWm ? chosenPreset : undefined,
-          maxDimension: 2048,
-        });
+        const isPng = f.type === 'image/png';
+        const blob = await renderProtectedImage(
+          img,
+          {
+            boxes: [],
+            watermark: applyWm && chosenPreset ? { ...chosenPreset, enabled: true } : undefined,
+            includeSafeMaskTag: !isPro,
+            maxDimension: highResMode ? 4096 : 2048,
+          },
+          isPng ? 'image/png' : 'image/jpeg'
+        );
         results.push({
-          name: `${f.name.replace(/\.[^.]+$/, '')}-safemask.jpg`,
+          name: `${f.name.replace(/\.[^.]+$/, '')}-safemask.${isPng ? 'png' : 'jpg'}`,
           blob,
         });
         // Yield to UI thread so progress stays responsive
@@ -110,8 +186,13 @@ export const BatchShieldScreen: React.FC<BatchShieldScreenProps> = ({ isPro, onO
   };
 
   const handleDownloadAll = async () => {
-    for (const item of outputs) {
+    const isNative = Capacitor.isNativePlatform();
+    for (let i = 0; i < outputs.length; i++) {
+      const item = outputs[i];
       await saveFileToDevice(item.blob, item.name, 'Save Protected Photo');
+      if (!isNative && i < outputs.length - 1) {
+        await new Promise((r) => setTimeout(r, 220));
+      }
     }
     trackEvent('export_complete', { tool: 'batch-shield', count: outputs.length });
   };
@@ -139,7 +220,7 @@ export const BatchShieldScreen: React.FC<BatchShieldScreenProps> = ({ isPro, onO
           <Lock className="w-4 h-4 text-emeraldbrand-bright" />
           <span>{isPro ? t('batch.proLimit') : t('batch.freeLimit')}</span>
         </div>
-        {!isPro && (
+        {!isPro && ENABLE_STORE_PAYWALL && (
           <button
             type="button"
             onClick={onOpenPaywall}
@@ -203,12 +284,21 @@ export const BatchShieldScreen: React.FC<BatchShieldScreenProps> = ({ isPro, onO
 
           {/* Preset Options */}
           <div className="bg-surface border border-borderdark rounded-2xl p-4 space-y-3 text-xs">
+            <div className="flex items-center justify-between text-emeraldbrand-bright font-semibold">
+              <span className="inline-flex items-center gap-1.5">
+                <ShieldCheck className="w-4 h-4" />
+                {t('batch.stripMeta')}
+              </span>
+              <span className="text-[10px] px-2 py-0.5 rounded-full bg-emeraldbrand/15 border border-emeraldbrand/40">
+                AUTO
+              </span>
+            </div>
             <label className="flex items-center justify-between cursor-pointer text-slate-200">
-              <span>{t('batch.stripMeta')}</span>
+              <span>{t('batch.highRes')}</span>
               <input
                 type="checkbox"
-                checked={stripMeta}
-                onChange={(e) => setStripMeta(e.target.checked)}
+                checked={highResMode}
+                onChange={(e) => setHighResMode(e.target.checked)}
                 className="accent-emerald-500 w-4 h-4"
               />
             </label>
@@ -229,7 +319,7 @@ export const BatchShieldScreen: React.FC<BatchShieldScreenProps> = ({ isPro, onO
               >
                 {presets.map((p) => (
                   <option key={p.id} value={p.id}>
-                    {p.name} ({p.config.text})
+                    {p.name}
                   </option>
                 ))}
               </select>
@@ -251,9 +341,9 @@ export const BatchShieldScreen: React.FC<BatchShieldScreenProps> = ({ isPro, onO
                   {t('common.cancel')}
                 </button>
               </div>
-              <div className="w-full h-2 bg-graphite rounded-full overflow-hidden">
+              <div className="w-full h-2.5 bg-graphite rounded-full overflow-hidden">
                 <div
-                  className="h-full bg-emeraldbrand-bright transition-all"
+                  className="h-full shimmer-progress transition-all"
                   style={{ width: `${Math.round((currentIdx / files.length) * 100)}%` }}
                 />
               </div>
@@ -272,7 +362,7 @@ export const BatchShieldScreen: React.FC<BatchShieldScreenProps> = ({ isPro, onO
               <button
                 type="button"
                 onClick={handleDownloadAll}
-                className="w-full py-3.5 rounded-2xl bg-emeraldbrand hover:bg-emeraldbrand-soft text-obsidian font-extrabold text-sm flex items-center justify-center gap-2 emerald-glow"
+                className="w-full py-3.5 rounded-2xl btn-primary-2027 font-extrabold text-sm flex items-center justify-center gap-2"
               >
                 <Download className="w-4 h-4" />
                 {t('batch.downloadAll')} ({outputs.length})
@@ -282,7 +372,7 @@ export const BatchShieldScreen: React.FC<BatchShieldScreenProps> = ({ isPro, onO
                 type="button"
                 disabled={isRunning}
                 onClick={handleStart}
-                className="w-full py-3.5 rounded-2xl bg-emeraldbrand hover:bg-emeraldbrand-soft text-obsidian font-extrabold text-sm flex items-center justify-center gap-2 emerald-glow disabled:opacity-50"
+                className="w-full py-3.5 rounded-2xl btn-primary-2027 font-extrabold text-sm flex items-center justify-center gap-2 disabled:opacity-50"
               >
                 <Play className="w-4 h-4" />
                 {t('batch.start')}

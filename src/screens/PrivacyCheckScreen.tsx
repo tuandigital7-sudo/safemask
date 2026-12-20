@@ -9,7 +9,11 @@ import {
 import type { ToolRoute } from '../types';
 import { useI18n } from '../i18n/I18nContext';
 import { inspectImageMetadata } from '../engines/metadataEngine';
+import { extractPdfTextLocal } from '../engines/pdfEngine';
 import { scanSensitiveText } from '../engines/textSanitizerEngine';
+import { loadImageFromFile } from '../engines/redactionEngine';
+import { detectVisualCodesAndFaces } from '../engines/visionDetectEngine';
+import { runLocalOcrScan } from '../engines/ocrEngine';
 
 interface PrivacyCheckScreenProps {
   onNavigate: (route: ToolRoute) => void;
@@ -27,58 +31,131 @@ export const PrivacyCheckScreen: React.FC<PrivacyCheckScreenProps> = ({ onNaviga
 
   const [textInput, setTextInput] = useState('');
   const [findings, setFindings] = useState<Finding[]>([]);
+  const [isChecking, setIsChecking] = useState(false);
   const [checkedItems, setCheckedItems] = useState<Record<number, boolean>>({});
 
   const handleFileCheck = async (f?: File | null) => {
     if (!f) return;
+    setIsChecking(true);
     const next: Finding[] = [];
-    if (f.type === 'application/pdf') {
-      next.push({
-        severity: 'risk',
-        label: `PDF: ${f.name} — Use PDF Shield to flatten & redact sensitive pages.`,
-        targetTool: 'pdf-shield',
-      });
-    } else if (f.type.startsWith('image/')) {
-      const meta = await inspectImageMetadata(f);
-      if (meta.hasGps) {
-        next.push({
-          severity: 'risk',
-          label: `GPS coordinates embedded (${meta.gpsSummary})`,
-          targetTool: 'metadata-cleaner',
-        });
+    try {
+      if (f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf')) {
+        try {
+          const pdfScan = await extractPdfTextLocal(f);
+          if (!pdfScan.text.trim()) {
+            next.push({
+              severity: 'safe',
+              label: `${f.name}: ${t('check.pdfNoSelectableText')}`,
+            });
+          } else {
+            const ents = scanSensitiveText(pdfScan.text);
+            if (ents.length > 0) {
+              const types = Array.from(new Set(ents.map((e) => e.type))).join(', ');
+              next.push({
+                severity: 'risk',
+                label: `${f.name}: ${ents.length} ${t('check.sensitiveItemsFound')} (${types})`,
+                targetTool: 'pdf-shield',
+              });
+            } else {
+              next.push({
+                severity: 'risk',
+                label: `${f.name}: ${t('check.pdfSelectableWarn')}`,
+                targetTool: 'pdf-shield',
+              });
+            }
+          }
+        } catch {
+          next.push({
+            severity: 'risk',
+            label: `${f.name}: ${t('check.pdfSelectableWarn')}`,
+            targetTool: 'pdf-shield',
+          });
+        }
+      } else if (f.type.startsWith('image/')) {
+        const meta = await inspectImageMetadata(f);
+        if (meta.hasGps) {
+          next.push({
+            severity: 'risk',
+            label: `${t('check.gpsEmbedded')} (${meta.gpsSummary})`,
+            targetTool: 'metadata-cleaner',
+          });
+        }
+        if (meta.rawCount > 0) {
+          next.push({
+            severity: 'risk',
+            label: `${meta.rawCount} ${t('check.exifFieldsFound')}`,
+            targetTool: 'metadata-cleaner',
+          });
+        } else {
+          next.push({
+            severity: 'safe',
+            label: t('check.exifZeroSafe'),
+          });
+        }
+
+        // Run real-time Vision (QR/Barcode/Face) + Local OCR verification on the image!
+        try {
+          const img = await loadImageFromFile(f);
+          const [visionBoxes, ocrRes] = await Promise.all([
+            detectVisualCodesAndFaces(img).catch(() => []),
+            runLocalOcrScan(f, img.naturalWidth, img.naturalHeight).catch(() => ({
+              boxes: [],
+              totalWordsScanned: 0,
+            })),
+          ]);
+
+          if (visionBoxes.length > 0) {
+            const codeLabels = Array.from(new Set(visionBoxes.map((b) => b.label || 'CODE'))).join(', ');
+            next.push({
+              severity: 'risk',
+              label: `${visionBoxes.length} ${t('check.codesFound')} (${codeLabels})`,
+              targetTool: 'privacy-score',
+            });
+          } else {
+            next.push({
+              severity: 'safe',
+              label: t('check.visionSafe'),
+            });
+          }
+
+          if (ocrRes.boxes.length > 0) {
+            const ocrLabels = Array.from(new Set(ocrRes.boxes.map((b) => b.label || 'PII'))).join(', ');
+            next.push({
+              severity: 'risk',
+              label: `${ocrRes.boxes.length} ${t('check.sensitiveItemsFound')} (${ocrLabels})`,
+              targetTool: 'privacy-score',
+            });
+          } else {
+            next.push({
+              severity: 'safe',
+              label: t('check.ocrSafe'),
+            });
+          }
+        } catch {
+          next.push({
+            severity: 'risk',
+            label: t('check.visualAuditHint'),
+            targetTool: 'privacy-score',
+          });
+        }
       }
-      if (meta.rawCount > 0) {
-        next.push({
-          severity: 'risk',
-          label: `${meta.rawCount} EXIF/device metadata fields found`,
-          targetTool: 'metadata-cleaner',
-        });
-      } else {
-        next.push({
-          severity: 'safe',
-          label: '0 EXIF/GPS metadata fields detected',
-        });
-      }
-      next.push({
-        severity: 'risk',
-        label: 'Check visual content (ID, phone, bank account) with Image Shield or Smart OCR',
-        targetTool: 'image-shield',
-      });
+      setFindings(next);
+    } finally {
+      setIsChecking(false);
     }
-    setFindings(next);
   };
 
   const handleTextCheck = () => {
     if (!textInput.trim()) return;
     const ents = scanSensitiveText(textInput);
     if (ents.length === 0) {
-      setFindings([{ severity: 'safe', label: 'No common phone/email/ID patterns detected in text.' }]);
+      setFindings([{ severity: 'safe', label: t('check.textCleanSafe') }]);
     } else {
       const types = Array.from(new Set(ents.map((e) => e.type))).join(', ');
       setFindings([
         {
           severity: 'risk',
-          label: `${ents.length} sensitive item(s) detected: ${types}`,
+          label: `${ents.length} ${t('check.sensitiveItemsFound')}: ${types}`,
           targetTool: 'text-sanitizer',
         },
       ]);
@@ -94,6 +171,10 @@ export const PrivacyCheckScreen: React.FC<PrivacyCheckScreenProps> = ({ onNaviga
   ];
 
   const hasRisks = findings.some((f) => f.severity === 'risk');
+  const checkedCount = Object.values(checkedItems).filter(Boolean).length;
+  const readyPct = Math.round((checkedCount / checklistKeys.length) * 100);
+  const gateCirc = 2 * Math.PI * 22;
+  const gateOffset = gateCirc - (readyPct / 100) * gateCirc;
 
   return (
     <div className="space-y-4">
@@ -111,11 +192,12 @@ export const PrivacyCheckScreen: React.FC<PrivacyCheckScreenProps> = ({ onNaviga
       <div className="bg-surface border border-borderdark rounded-2xl p-4 space-y-3">
         <button
           type="button"
+          disabled={isChecking}
           onClick={() => fileRef.current?.click()}
-          className="w-full py-3 rounded-xl bg-graphite border border-dashed border-emeraldbrand/50 hover:border-emeraldbrand text-sm font-semibold text-emeraldbrand-bright flex items-center justify-center gap-2 transition"
+          className="w-full py-3 rounded-xl bg-graphite border border-dashed border-emeraldbrand/50 hover:border-emeraldbrand text-sm font-semibold text-emeraldbrand-bright flex items-center justify-center gap-2 transition disabled:opacity-50"
         >
           <FileSearch className="w-4 h-4" />
-          {t('check.dropFile')}
+          {isChecking ? t('common.loading') : t('check.dropFile')}
         </button>
 
         <div className="text-[11px] text-center text-slate-500">{t('check.orText')}</div>
@@ -179,9 +261,34 @@ export const PrivacyCheckScreen: React.FC<PrivacyCheckScreenProps> = ({ onNaviga
         </div>
       )}
 
-      {/* Interactive Pre-Share Checklist */}
-      <div className="bg-surface border border-borderdark rounded-2xl p-4 space-y-2.5">
-        <h3 className="text-xs font-bold text-white">{t('check.checklistTitle')}</h3>
+      {/* Interactive Pre-Share Checklist with 2027 Ready Gate Ring */}
+      <div className="titanium-card rounded-2xl p-4 space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <h3 className="text-xs font-extrabold text-white">{t('check.checklistTitle')}</h3>
+            <p className="text-[11px] text-slate-400">{readyPct}% Ready</p>
+          </div>
+          <div className="relative w-12 h-12 flex items-center justify-center shrink-0">
+            <svg className="w-12 h-12 -rotate-90" viewBox="0 0 56 56">
+              <circle cx="28" cy="28" r="22" fill="none" stroke="#17233D" strokeWidth="5" />
+              <circle
+                cx="28"
+                cy="28"
+                r="22"
+                fill="none"
+                stroke="#00E599"
+                strokeWidth="5"
+                strokeLinecap="round"
+                strokeDasharray={gateCirc}
+                strokeDashoffset={gateOffset}
+                className="transition-all duration-300"
+              />
+            </svg>
+            <span className="absolute text-[10px] font-black text-emeraldbrand-bright">
+              {readyPct}%
+            </span>
+          </div>
+        </div>
         {checklistKeys.map((key, idx) => {
           const checked = !!checkedItems[idx];
           return (

@@ -133,20 +133,20 @@ function pageShell({ title, description, canonical, body, jsonLd }) {
   <meta property="og:description" content="${description}" />
   <meta property="og:url" content="${canonical}" />
   <meta property="og:image" content="${DOMAIN}/icons/icon-512.png" />
-  <meta name="theme-color" content="#080A0D" />
+  <meta name="theme-color" content="#050811" />
   <link rel="icon" type="image/svg+xml" href="/logo.svg" />
   ${jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd)}</script>` : ''}
   <style>
-    body{margin:0;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display',Inter,sans-serif;background:#080A0D;color:#F1F5F9;line-height:1.65}
+    body{margin:0;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display',Inter,sans-serif;background:#050811;color:#F1F5F9;line-height:1.65}
     .wrap{max-width:760px;margin:0 auto;padding:28px 20px 64px}
-    header{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #1E2631;padding-bottom:16px;margin-bottom:32px}
-    a{color:#34D399;text-decoration:none}
+    header{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #223354;padding-bottom:16px;margin-bottom:32px}
+    a{color:#2AF5B5;text-decoration:none}
     .brand{display:flex;align-items:center;gap:10px;color:#fff;font-weight:800;font-size:18px}
-    .btn{display:inline-block;background:#10B981;color:#080A0D;font-weight:800;padding:12px 20px;border-radius:14px;font-size:14px}
-    .btn-outline{display:inline-block;background:#161C24;color:#F1F5F9;border:1px solid #26303D;font-weight:700;padding:12px 18px;border-radius:14px;font-size:14px}
-    .card{background:#10141A;border:1px solid #26303D;border-radius:20px;padding:22px;margin:22px 0}
+    .btn{display:inline-block;background:linear-gradient(135deg,#00E599,#38BDF8);color:#040812;font-weight:800;padding:12px 20px;border-radius:14px;font-size:14px}
+    .btn-outline{display:inline-block;background:#10192D;color:#F1F5F9;border:1px solid #223354;font-weight:700;padding:12px 18px;border-radius:14px;font-size:14px}
+    .card{background:#0B1120;border:1px solid #223354;border-radius:20px;padding:22px;margin:22px 0}
     h1{font-size:30px;line-height:1.2;margin:0 0 14px;color:#fff}
-    h2{font-size:20px;color:#34D399;margin-top:26px}
+    h2{font-size:20px;color:#2AF5B5;margin-top:26px}
     ol{padding-left:22px}
     li{margin-bottom:10px;color:#CBD5E1}
     .cta-row{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
@@ -211,7 +211,7 @@ for (const g of GUIDES) {
           <div class="cta-row">
             <a class="btn" href="/web/">Launch Web App (PWA)</a>
             <a class="btn-outline" href="https://apps.apple.com/app/id6838570167" target="_blank" rel="noopener noreferrer">App Store (iOS)</a>
-            <a class="btn-outline" href="/downloads/safemask-latest.apk" download>Download Android APK</a>
+            <a class="btn-outline" href="https://play.google.com/store/apps/details?id=com.safemask.privacy" target="_blank" rel="noopener noreferrer">Google Play (Android)</a>
           </div>
         </div>
       </article>
@@ -233,9 +233,9 @@ const legalPages = [
         <h2>1. Local On-Device Processing</h2>
         <p>SafeMask processes your photos, PDFs, EXIF/GPS metadata, and text locally on your device. We NEVER upload your images, documents, IDs, SSNs, phone numbers, emails, bank accounts, or GPS coordinates to any server.</p>
         <h2>2. Ephemeral Session Memory</h2>
-        <p>AI Privacy Copy stores token-to-original mappings strictly in temporary RAM and wipes them when you tap Reset or leave the screen.</p>
+        <p>AI Privacy Copy stores token-to-original mappings strictly in your active session and wipes them when you tap Reset or leave the screen.</p>
         <h2>3. Clear Network Separation</h2>
-        <p>Core redaction, PDF rasterization, EXIF cleaning, and text sanitization work offline. On-device OCR downloads its local language model once on first scan and caches it on your device. Pro purchases connect only to Apple StoreKit / Google Play Billing.</p>
+        <p>Core redaction, PDF rasterization, EXIF cleaning, and text sanitization work offline. On-device OCR downloads its local language pack once on first scan for offline reuse. Pro purchases connect only to the Apple App Store or Google Play.</p>
         <h2>4. Contact</h2>
         <p>Privacy questions: <a href="/support/">SafeMask Support</a>.</p>
       </div>
@@ -261,18 +261,17 @@ const legalPages = [
   {
     dir: 'support',
     title: 'Support & Help | SafeMask – Privacy Toolkit',
-    description: 'Official support, FAQ, and troubleshooting for SafeMask on iOS, Android APK, and Web PWA.',
+    description: 'Official support, FAQ, and troubleshooting for SafeMask on iOS App Store, Google Play, and Web App.',
     body: `
       <h1>SafeMask Support</h1>
-      <p style="color:#94A3B8">Need help with SafeMask on iOS, Android APK, or Web PWA?</p>
+      <p style="color:#94A3B8">Need help with SafeMask on iOS App Store, Google Play, or Web App?</p>
       <div class="card">
         <h2>Quick Help</h2>
         <ul>
           <li><strong>iOS Save Image:</strong> Tap Save or Share Safe and choose "Save Image" in the iOS share sheet.</li>
           <li><strong>Restore Purchases:</strong> Open Settings → SafeMask Pro → Restore Purchases.</li>
-          <li><strong>Android APK Install:</strong> Download <a href="/downloads/safemask-latest.apk" download>safemask-latest.apk</a> and allow installation from your browser.</li>
+          <li><strong>Official Channels:</strong> Launch the <a href="/web/">Web App</a>, install from the <a href="https://apps.apple.com/app/id6838570167" target="_blank" rel="noopener noreferrer">Apple App Store</a>, or get SafeMask on <a href="https://play.google.com/store/apps/details?id=com.safemask.privacy" target="_blank" rel="noopener noreferrer">Google Play</a> (Published by PlayNova Labs).</li>
         </ul>
-        <p>Contact Email: <strong>support@tuandigital.vn</strong></p>
       </div>
     `,
   },
@@ -324,4 +323,13 @@ ${urls
 </urlset>
 `;
 fs.writeFileSync(path.join(PUBLIC, 'sitemap.xml'), sitemap, 'utf8');
-console.log(`Auto-SEO generated ${GUIDES.length} guides, 3 legal/support pages, robots.txt & sitemap.xml for ${DOMAIN}`);
+
+// 4. Write Cloud-OTA Manifest (Zero Store-Wait Architecture)
+const otaManifest = {
+  version: '2.0.0',
+  bundleHash: `2027-v2-${TODAY}`,
+  updatedAt: new Date().toISOString(),
+  minNativeShell: '1.0.0',
+};
+fs.writeFileSync(path.join(PUBLIC, 'ota-manifest.json'), JSON.stringify(otaManifest, null, 2), 'utf8');
+console.log(`Auto-SEO generated ${GUIDES.length} guides, 3 legal/support pages, ota-manifest.json, robots.txt & sitemap.xml for ${DOMAIN}`);

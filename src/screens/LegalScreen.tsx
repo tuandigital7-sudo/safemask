@@ -24,14 +24,14 @@ export const LegalScreen: React.FC<LegalScreenProps> = ({ kind }) => {
               PDF, CCCD, số tài khoản, số điện thoại, email hay vị trí GPS lên bất kỳ máy chủ nào.
             </p>
             <p>
-              <strong>2. Bộ nhớ phiên tạm thời:</strong> Công cụ Lọc văn bản AI chỉ lưu bảng ánh xạ
-              thay thế trong bộ nhớ RAM phiên làm việc hiện tại và tự động xóa khi bạn nhấn Đặt lại
-              hoặc rời khỏi màn hình.
+              <strong>2. Bộ nhớ phiên tạm thời:</strong> Công cụ Lọc văn bản AI chỉ giữ bảng ánh xạ
+              thay thế tạm thời trong phiên làm việc hiện tại và tự động xóa sạch ngay khi bạn nhấn
+              Đặt lại hoặc rời khỏi màn hình.
             </p>
             <p>
-              <strong>3. Phân tách kết nối mạng:</strong> Xử lý cốt lõi hoạt động offline. Tính năng
-              OCR cục bộ chỉ tải gói ngôn ngữ một lần đầu tiên để lưu vào cache thiết bị. Thanh toán
-              Pro kết nối trực tiếp tới Apple StoreKit hoặc Google Play Billing.
+              <strong>3. Phân tách kết nối mạng:</strong> Các công cụ cốt lõi hoạt động trực tiếp
+              không cần mạng. Tính năng Quét OCR chỉ tải gói ngôn ngữ một lần đầu tiên về thiết bị.
+              Giao dịch nâng cấp Pro kết nối trực tiếp tới Apple App Store hoặc Google Play.
             </p>
             <p>
               <strong>4. Bộ đếm sử dụng ẩn danh:</strong> Bạn có thể bật/tắt bất cứ lúc nào trong
@@ -47,13 +47,13 @@ export const LegalScreen: React.FC<LegalScreenProps> = ({ kind }) => {
             </p>
             <p>
               <strong>2. Ephemeral Session Memory:</strong> AI Privacy Copy keeps token-to-original
-              mappings strictly in active session RAM and clears them automatically on Reset or when
+              mappings strictly in your active session and clears them automatically on Reset or when
               leaving the screen.
             </p>
             <p>
               <strong>3. Clear Network Separation:</strong> Core tools run offline. Local OCR
-              downloads the language model once on first scan and caches it locally. Pro purchases
-              connect only to Apple StoreKit / Google Play Billing.
+              downloads the language pack once on first scan for offline reuse. Pro purchases connect
+              only to the Apple App Store or Google Play.
             </p>
             <p>
               <strong>4. Optional Anonymous Counters:</strong> Controllable anytime in Settings.
