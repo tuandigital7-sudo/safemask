@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import type { RedactionBox, WatermarkConfig } from '../types';
 import { useI18n } from '../i18n/I18nContext';
+import { getLanguageMeta } from '../i18n/languages';
 import { RedactionCanvas } from '../components/RedactionCanvas';
 import { StickyActionBar } from '../components/StickyActionBar';
 import {
@@ -139,7 +140,7 @@ export const PrivacyScoreScreen: React.FC<PrivacyScoreScreenProps> = ({
 
   const verifyWatermarkConfig: WatermarkConfig = {
     ...BASE_VERIFY_WATERMARK,
-    text: lang === 'vi' ? 'CHỈ DÙNG ĐỂ XÁC MINH' : 'FOR VERIFICATION ONLY',
+    text: getLanguageMeta(lang).defaultWatermark,
   };
 
   const handleBoxesChange = (nextBoxes: RedactionBox[]) => {

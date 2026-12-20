@@ -1,6 +1,18 @@
 {
   "version": "2.0.0",
-  "bundleHash": "2027-v2-2026-12-20",
-  "updatedAt": "2026-12-20T17:27:27.936Z",
-  "minNativeShell": "1.0.0"
+  "bundleHash": "2027-v2.0-10lang-2026-12-20",
+  "updatedAt": "2026-12-20T18:25:35.596Z",
+  "minNativeShell": "1.0.0",
+  "languages": [
+    "en",
+    "vi",
+    "ja",
+    "de",
+    "ko",
+    "es",
+    "fr",
+    "zh-Hant",
+    "pt",
+    "ar"
+  ]
 }

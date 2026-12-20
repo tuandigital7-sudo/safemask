@@ -1,37 +1,28 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
   <defs>
-    <linearGradient id="bg2027" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#0F1B33"/>
-      <stop offset="55%" stop-color="#080F1E"/>
-      <stop offset="100%" stop-color="#040710"/>
+    <linearGradient id="bg" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#09193A" />
+      <stop offset="100%" stop-color="#050A18" />
     </linearGradient>
-    <linearGradient id="rim2027" x1="108" y1="60" x2="404" y2="452" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#93C5FD"/>
-      <stop offset="45%" stop-color="#2AF5B5"/>
-      <stop offset="100%" stop-color="#2563EB"/>
+    <linearGradient id="titanium" x1="16" y1="8" x2="48" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F1F5F9" />
+      <stop offset="50%" stop-color="#94A3B8" />
+      <stop offset="100%" stop-color="#475569" />
     </linearGradient>
-    <linearGradient id="inner2027" x1="256" y1="92" x2="256" y2="420" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#14223D"/>
-      <stop offset="100%" stop-color="#070D1A"/>
+    <linearGradient id="visor" x1="12" y1="26" x2="54" y2="26" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#00E599" />
+      <stop offset="65%" stop-color="#2AF5B5" />
+      <stop offset="100%" stop-color="#38BDF8" />
     </linearGradient>
-    <linearGradient id="lock2027" x1="188" y1="168" x2="324" y2="344" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#00E599"/>
-      <stop offset="55%" stop-color="#14E0B8"/>
-      <stop offset="100%" stop-color="#38BDF8"/>
-    </linearGradient>
-    <radialGradient id="aura2027" cx="50%" cy="52%" r="44%">
-      <stop offset="0%" stop-color="#00E599" stop-opacity="0.24"/>
-      <stop offset="60%" stop-color="#2563EB" stop-opacity="0.14"/>
-      <stop offset="100%" stop-color="#050811" stop-opacity="0"/>
-    </radialGradient>
   </defs>
-  <rect width="512" height="512" rx="116" fill="url(#bg2027)"/>
-  <circle cx="256" cy="256" r="218" fill="url(#aura2027)"/>
-  <path d="M256 62L406 118V248C406 344 341 417 256 450C171 417 106 344 106 248V118L256 62Z" fill="url(#rim2027)"/>
-  <path d="M256 86L382 134V246C382 328 327 391 256 422C185 391 130 328 130 246V134L256 86Z" fill="url(#inner2027)"/>
-  <path d="M256 86V422C185 391 130 328 130 246V134L256 86Z" fill="#FFFFFF" fill-opacity="0.035"/>
-  <path d="M214 236V206C214 182.8 232.8 164 256 164C279.2 164 298 182.8 298 206V236" stroke="url(#lock2027)" stroke-width="22" stroke-linecap="round"/>
-  <rect x="188" y="232" width="136" height="104" rx="26" fill="url(#lock2027)"/>
-  <circle cx="256" cy="274" r="14" fill="#060B16"/>
-  <rect x="249" y="280" width="14" height="28" rx="7" fill="#060B16"/>
+  <rect width="64" height="64" rx="16" fill="url(#bg)" />
+  <path d="M32 9L14 16.5V30.5C14 42.6 21.7 52.8 32 56C42.3 52.8 50 42.6 50 30.5V16.5L32 9Z" fill="url(#titanium)" stroke="#E2E8F0" stroke-width="1.5" />
+  <path d="M32 13L18 19V30.2C18 39.9 24 48.2 32 51.2C40 48.2 46 39.9 46 30.2V19L32 13Z" fill="#1E293B" fill-opacity="0.32" />
+  <rect x="11" y="22" width="33" height="9" rx="3" fill="url(#visor)" fill-opacity="0.92" />
+  <rect x="46" y="22" width="4" height="4" rx="0.8" fill="#38BDF8" />
+  <rect x="51.5" y="21" width="3.2" height="3.2" rx="0.6" fill="#38BDF8" fill-opacity="0.85" />
+  <rect x="46" y="27.2" width="3.8" height="3.8" rx="0.8" fill="#2AF5B5" />
+  <rect x="51.5" y="26.5" width="3.5" height="3.5" rx="0.6" fill="#38BDF8" fill-opacity="0.7" />
+  <circle cx="32" cy="38" r="3.6" fill="#050A18" stroke="#00E599" stroke-width="1.6" />
+  <path d="M30.4 40.5L29.6 46.5H34.4L33.6 40.5" fill="#050A18" stroke="#00E599" stroke-width="1.5" stroke-linejoin="round" />
 </svg>

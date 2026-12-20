@@ -18,7 +18,10 @@ const SENSITIVE_PATTERNS: Array<{ label: string; regex: RegExp }> = [
     label: 'SECRET',
     regex: /\b(?:sk-[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{20,}|ghp_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{16,})\b/,
   },
-  { label: 'SSN / ID', regex: /(?<!\d)\d{3}-\d{2}-\d{4}(?!\d)/ },
+  {
+    label: 'SSN / ID',
+    regex: /(?<!\d)\d{3}-\d{2}-\d{4}(?!\d)|(?<!\d)\d{6}-[1-4]\d{6}(?!\d)|(?<!\d)\d{3}\.\d{3}\.\d{3}-\d{2}(?!\d)|(?<!\d)784-\d{4}-\d{7}-\d(?!\d)|\b[A-Z][12]\d{8}\b|\b\d{8}[A-Z]\b|\b[XYZ]\d{7}[A-Z]\b/,
+  },
   {
     label: 'CARD / ACCT',
     regex: /(?<!\d)\d{4}[\s-]\d{4}[\s-]\d{4}(?:[\s-]\d{4})?(?!\d)|(?<!\d)\d{13,19}(?!\d)|\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b/,
@@ -26,7 +29,7 @@ const SENSITIVE_PATTERNS: Array<{ label: string; regex: RegExp }> = [
   { label: 'ID / CCCD', regex: /(?<!\d)0\d{11}(?!\d)/ },
   {
     label: 'PHONE',
-    regex: /(?<!\d)(?:\+1[\s.-]?)?(?:\(\d{3}\)[\s.-]?\d{3}[\s.-]?\d{4}|\d{3}[\s.-]\d{3}[\s.-]\d{4})(?!\d)|(?<!\d)(?:\+84|84|0)(?:3|5|7|8|9)(?:[\s.-]?\d){8}(?!\d)/,
+    regex: /(?<!\d)(?:\+1[\s.-]?)?(?:\(\d{3}\)[\s.-]?\d{3}[\s.-]?\d{4}|\d{3}[\s.-]\d{3}[\s.-]?\d{4})(?!\d)|(?<!\d)(?:\+84|84|0)(?:3|5|7|8|9)(?:[\s.-]?\d){8}(?!\d)|(?<!\d)0[789]0-\d{4}-\d{4}(?!\d)|(?<!\d)010-\d{4}-\d{4}(?!\d)|(?<!\d)09\d{2}-\d{3}-\d{3}(?!\d)/,
   },
   { label: 'PLATE', regex: /\b\d{2}[A-Z]{1,2}\d?[-.\s]\d{3}[.\s]?\d{2}\b/ },
   { label: 'ID / CCCD', regex: /(?<!\d)\d{9,12}(?!\d)/ },

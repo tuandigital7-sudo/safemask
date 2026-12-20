@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import type { EntitlementState, ToolRoute } from '../types';
 import { useI18n } from '../i18n/I18nContext';
+import { SUPPORTED_LANGUAGES } from '../i18n/languages';
 import {
   clearLocalAnalytics,
   getAnalyticsConsent,
@@ -69,31 +70,42 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ entitlement, onN
         </button>
       )}
 
-      {/* Language Switcher */}
-      <div className="bg-surface border border-borderdark rounded-2xl p-4 flex items-center justify-between">
-        <div className="flex items-center gap-2.5 text-sm font-semibold text-white">
-          <Globe className="w-4 h-4 text-emeraldbrand-bright" />
-          <span>{t('settings.language')}</span>
+      {/* 10-Language Global Selector Grid */}
+      <div className="titanium-card rounded-2xl p-4 space-y-3">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2 text-sm font-bold text-white">
+            <Globe className="w-4 h-4 text-emeraldbrand-bright" />
+            <span>{t('settings.language')}</span>
+          </div>
+          <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-luminous/15 border border-luminous-bright/35 text-luminous-bright">
+            10 LANGUAGES
+          </span>
         </div>
-        <div className="flex items-center gap-1 bg-graphite p-1 rounded-xl border border-borderdark">
-          <button
-            type="button"
-            onClick={() => setLang('vi')}
-            className={`px-3 py-1 rounded-lg text-xs font-bold transition ${
-              lang === 'vi' ? 'bg-emeraldbrand text-obsidian' : 'text-slate-400'
-            }`}
-          >
-            Tiếng Việt
-          </button>
-          <button
-            type="button"
-            onClick={() => setLang('en')}
-            className={`px-3 py-1 rounded-lg text-xs font-bold transition ${
-              lang === 'en' ? 'bg-emeraldbrand text-obsidian' : 'text-slate-400'
-            }`}
-          >
-            English
-          </button>
+        <div className="grid grid-cols-2 gap-2">
+          {SUPPORTED_LANGUAGES.map((item) => {
+            const active = lang === item.code;
+            return (
+              <button
+                key={item.code}
+                type="button"
+                onClick={() => setLang(item.code)}
+                className={`px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-between border transition ${
+                  active
+                    ? 'bg-emeraldbrand/20 border-emeraldbrand-bright text-white shadow-[0_0_12px_rgba(0,229,153,0.22)]'
+                    : 'bg-graphite border-borderdark text-slate-300 hover:border-luminous-bright/50'
+                }`}
+              >
+                <span className="truncate">{item.nativeLabel}</span>
+                <span
+                  className={`text-[10px] font-black px-1.5 py-0.5 rounded ${
+                    active ? 'bg-emeraldbrand text-obsidian' : 'bg-surface text-slate-400'
+                  }`}
+                >
+                  {item.isoBadge}
+                </span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -111,6 +123,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ entitlement, onN
           </div>
           <button
             type="button"
+            dir="ltr"
             onClick={toggleAnalytics}
             aria-label="Toggle anonymous local analytics"
             className={`w-11 h-6 rounded-full p-0.5 shrink-0 transition-colors ${
@@ -147,7 +160,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ entitlement, onN
           className="w-full px-4 py-3.5 flex items-center justify-between text-slate-200 hover:text-white"
         >
           <span>{t('settings.privacyPolicy')}</span>
-          <ChevronRight className="w-4 h-4 text-slate-500" />
+          <ChevronRight className="w-4 h-4 text-slate-500 rtl:rotate-180" />
         </button>
         <button
           type="button"
@@ -155,7 +168,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ entitlement, onN
           className="w-full px-4 py-3.5 flex items-center justify-between text-slate-200 hover:text-white"
         >
           <span>{t('settings.terms')}</span>
-          <ChevronRight className="w-4 h-4 text-slate-500" />
+          <ChevronRight className="w-4 h-4 text-slate-500 rtl:rotate-180" />
         </button>
         <a
           href={`https://safemask.tuandigital.vn/?lang=${lang}`}

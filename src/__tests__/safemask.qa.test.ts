@@ -21,6 +21,7 @@ import {
   getSavedWatermarkPresets,
 } from '../services/history';
 import { translations } from '../i18n/translations';
+import { SUPPORTED_LANGUAGES } from '../i18n/languages';
 import { inspectImageMetadata } from '../engines/metadataEngine';
 import { computeScoreFromFindings } from '../engines/privacyScoreEngine';
 import { extractSensitiveBoxesFromWords } from '../engines/ocrEngine';
@@ -180,14 +181,17 @@ describe('SafeMask QA Suite', () => {
     });
   });
 
-  describe('5. Bilingual i18n Key Parity & Zero Jargon Check (EN & VI)', () => {
-    it('has 100% matching translation keys between English and Vietnamese', () => {
+  describe('5. Global 10-Language i18n Key Parity, RTL & Zero Jargon Check', () => {
+    it('has 100% matching translation keys across all 10 supported global languages', () => {
+      expect(SUPPORTED_LANGUAGES.length).toBe(10);
       const enKeys = Object.keys(translations.en).sort();
-      const viKeys = Object.keys(translations.vi).sort();
-      expect(viKeys).toEqual(enKeys);
+      for (const meta of SUPPORTED_LANGUAGES) {
+        const langKeys = Object.keys(translations[meta.code]).sort();
+        expect(langKeys, `Key mismatch in locale "${meta.code}"`).toEqual(enKeys);
+      }
     });
 
-    it('contains zero raw developer jargon in user-facing translations', () => {
+    it('contains zero raw developer jargon across all 10 languages', () => {
       const forbidden = [
         'exifr',
         'traineddata',
@@ -196,12 +200,22 @@ describe('SafeMask QA Suite', () => {
         'BILLING_AND_CREDENTIALS',
         'DEV MODE',
       ];
-      for (const lang of ['en', 'vi'] as const) {
-        for (const [k, val] of Object.entries(translations[lang])) {
+      for (const meta of SUPPORTED_LANGUAGES) {
+        for (const [k, val] of Object.entries(translations[meta.code])) {
           for (const term of forbidden) {
-            expect(val, `Key ${lang}.${k} leaked "${term}"`).not.toContain(term);
+            expect(val, `Key ${meta.code}.${k} leaked "${term}"`).not.toContain(term);
           }
         }
+      }
+    });
+
+    it('detects at least 2 local PII entities in every single language sampleText', () => {
+      for (const meta of SUPPORTED_LANGUAGES) {
+        const ents = scanSensitiveText(meta.sampleText);
+        expect(
+          ents.length,
+          `Expected >= 2 entities in ${meta.code} sample: ${meta.sampleText}`
+        ).toBeGreaterThanOrEqual(2);
       }
     });
   });

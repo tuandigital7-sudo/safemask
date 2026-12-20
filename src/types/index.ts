@@ -1,4 +1,14 @@
-export type Language = 'en' | 'vi';
+export type Language =
+  | 'en'
+  | 'vi'
+  | 'ja'
+  | 'de'
+  | 'ko'
+  | 'es'
+  | 'fr'
+  | 'zh-Hant'
+  | 'pt'
+  | 'ar';
 
 export type MainTab = 'home' | 'history' | 'settings';
 

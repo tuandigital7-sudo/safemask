@@ -3,14 +3,17 @@ import {
   ArrowLeft,
   Clock,
   Crown,
+  Globe,
   Home,
   Settings,
   Download,
+  X,
 } from 'lucide-react';
 import { Capacitor } from '@capacitor/core';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import type { EntitlementState, MainTab, ToolRoute } from './types';
 import { useI18n } from './i18n/I18nContext';
+import { SUPPORTED_LANGUAGES, getLanguageMeta } from './i18n/languages';
 import { SafeMaskLogo } from './components/Logo';
 import { Onboarding } from './components/Onboarding';
 import { HomeScreen } from './screens/HomeScreen';
@@ -50,7 +53,8 @@ interface BeforeInstallPromptEvent extends Event {
 }
 
 export const App: React.FC = () => {
-  const { t, lang } = useI18n();
+  const { t, lang, setLang } = useI18n();
+  const [showLangSheet, setShowLangSheet] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState<boolean>(() => {
     try {
       return localStorage.getItem(ONBOARDING_KEY) !== 'true';
@@ -164,7 +168,7 @@ export const App: React.FC = () => {
             }}
             className="inline-flex items-center gap-2 text-sm font-bold text-slate-100 hover:text-white"
           >
-            <ArrowLeft className="w-5 h-5 text-emeraldbrand-bright" />
+            <ArrowLeft className="w-5 h-5 text-emeraldbrand-bright rtl:rotate-180" />
             <span className="truncate max-w-[230px]">{getHeaderTitle()}</span>
           </button>
         ) : (
@@ -205,17 +209,31 @@ export const App: React.FC = () => {
             </button>
           )}
           {!isSubScreen && (
-            <button
-              type="button"
-              aria-label={t('nav.settings')}
-              onClick={() => {
-                setRoute('home');
-                setTab('settings');
-              }}
-              className="p-2 rounded-xl bg-surface border border-borderdark text-slate-300 hover:text-white"
-            >
-              <Settings className="w-4 h-4" />
-            </button>
+            <>
+              <button
+                type="button"
+                aria-label={t('settings.language')}
+                onClick={() => {
+                  triggerLightHaptic();
+                  setShowLangSheet(true);
+                }}
+                className="px-2.5 py-1.5 rounded-xl bg-surface border border-borderdark text-slate-200 hover:border-luminous-bright/60 inline-flex items-center gap-1 text-xs font-extrabold transition"
+              >
+                <Globe className="w-3.5 h-3.5 text-emeraldbrand-bright" />
+                <span>{getLanguageMeta(lang).isoBadge}</span>
+              </button>
+              <button
+                type="button"
+                aria-label={t('nav.settings')}
+                onClick={() => {
+                  setRoute('home');
+                  setTab('settings');
+                }}
+                className="p-2 rounded-xl bg-surface border border-borderdark text-slate-300 hover:text-white"
+              >
+                <Settings className="w-4 h-4" />
+              </button>
+            </>
           )}
         </div>
       </header>
@@ -315,13 +333,71 @@ export const App: React.FC = () => {
                       : 'text-slate-400 hover:text-slate-200 border border-transparent'
                   }`}
                 >
-                  <Icon className="w-4 h-4" strokeWidth={active ? 2.4 : 1.9} />
-                  <span className="text-[11px] font-bold">{item.label}</span>
+                  <Icon className="w-4 h-4 shrink-0" strokeWidth={active ? 2.4 : 1.9} />
+                  <span className="text-[11px] font-bold truncate">{item.label}</span>
                 </button>
               );
             })}
           </div>
         </nav>
+      )}
+
+      {/* 1-Tap Global 10-Language Quick Switcher Sheet */}
+      {showLangSheet && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-end justify-center"
+          onClick={() => setShowLangSheet(false)}
+        >
+          <div
+            className="w-full max-w-lg glass-panel rounded-t-3xl p-4 safe-bottom space-y-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-sm font-extrabold text-white">
+                <Globe className="w-4 h-4 text-emeraldbrand-bright" />
+                <span>{t('settings.language')}</span>
+              </div>
+              <button
+                type="button"
+                aria-label={t('common.done')}
+                onClick={() => setShowLangSheet(false)}
+                className="p-1.5 rounded-full bg-surface text-slate-300"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              {SUPPORTED_LANGUAGES.map((item) => {
+                const active = lang === item.code;
+                return (
+                  <button
+                    key={item.code}
+                    type="button"
+                    onClick={() => {
+                      triggerLightHaptic();
+                      setLang(item.code);
+                      setShowLangSheet(false);
+                    }}
+                    className={`px-3 py-2.5 rounded-xl text-xs font-bold flex items-center justify-between border transition ${
+                      active
+                        ? 'bg-emeraldbrand/20 border-emeraldbrand-bright text-white shadow-[0_0_12px_rgba(0,229,153,0.22)]'
+                        : 'bg-graphite border-borderdark text-slate-300 hover:border-luminous-bright/50'
+                    }`}
+                  >
+                    <span className="truncate">{item.nativeLabel}</span>
+                    <span
+                      className={`text-[10px] font-black px-1.5 py-0.5 rounded ${
+                        active ? 'bg-emeraldbrand text-obsidian' : 'bg-surface text-slate-400'
+                      }`}
+                    >
+                      {item.isoBadge}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

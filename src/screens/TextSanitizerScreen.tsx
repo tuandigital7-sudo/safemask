@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import type { DetectedEntity } from '../types';
 import { useI18n } from '../i18n/I18nContext';
+import { getLanguageMeta } from '../i18n/languages';
 import { StickyActionBar } from '../components/StickyActionBar';
 import {
   buildSanitizedOutput,
@@ -21,11 +22,6 @@ import {
 import { trackEvent } from '../services/analytics';
 import { addHistoryEntry } from '../services/history';
 import { triggerLightHaptic, triggerSuccessHaptic } from '../services/haptics';
-
-const SAMPLE_VI =
-  'Chào anh Minh, liên hệ tôi qua 0987654321, email nguyenvana@gmail.com. CCCD: 034092001234, STK: 19034567890123. Địa chỉ: 45 Lê Lợi, TP Thái Bình.';
-const SAMPLE_EN =
-  'Hi Alex, contact me at +1 415-555-0198 or alex.chen@company.com. Account: 482910482910, Passport: C8492014. Address: 742 Evergreen Terrace, Suite 4B.';
 
 export const TextSanitizerScreen: React.FC = () => {
   const { t, lang } = useI18n();
@@ -176,7 +172,7 @@ export const TextSanitizerScreen: React.FC = () => {
             <button
               type="button"
               onClick={() => {
-                const sample = lang === 'vi' ? SAMPLE_VI : SAMPLE_EN;
+                const sample = getLanguageMeta(lang).sampleText;
                 setInputText(sample);
                 runScan(sample);
               }}

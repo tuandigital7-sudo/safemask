@@ -1,4 +1,6 @@
 import type { Language } from '../types';
+import { ar, ja, ko, zhHant } from './locales/asianLocales';
+import { de, es, fr, pt } from './locales/europeanLocales';
 
 export const translations: Record<Language, Record<string, string>> = {
   en: {
@@ -607,4 +609,12 @@ export const translations: Record<Language, Record<string, string>> = {
     'paywall.resetDev': 'Đặt lại trạng thái dùng thử',
     'paywall.termsNote': 'Giá minh bạch. Hủy bất cứ lúc nào trong cài đặt cửa hàng. Không phí ẩn.',
   },
+  ja,
+  de,
+  ko,
+  es,
+  fr,
+  'zh-Hant': zhHant,
+  pt,
+  ar,
 };

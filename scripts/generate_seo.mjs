@@ -299,9 +299,12 @@ fs.writeFileSync(
   'utf8'
 );
 
+const LANG_CODES = ['vi', 'ja', 'de', 'ko', 'es', 'fr', 'zh-Hant', 'pt', 'ar'];
+
 const urls = [
   { loc: `${DOMAIN}/`, priority: '1.0' },
   { loc: `${DOMAIN}/web/`, priority: '0.95' },
+  ...LANG_CODES.map((l) => ({ loc: `${DOMAIN}/?lang=${l}`, priority: '0.9' })),
   { loc: `${DOMAIN}/privacy/`, priority: '0.6' },
   { loc: `${DOMAIN}/terms/`, priority: '0.6' },
   { loc: `${DOMAIN}/support/`, priority: '0.6' },
@@ -327,9 +330,10 @@ fs.writeFileSync(path.join(PUBLIC, 'sitemap.xml'), sitemap, 'utf8');
 // 4. Write Cloud-OTA Manifest (Zero Store-Wait Architecture)
 const otaManifest = {
   version: '2.0.0',
-  bundleHash: `2027-v2-${TODAY}`,
+  bundleHash: `2027-v2.0-10lang-${TODAY}`,
   updatedAt: new Date().toISOString(),
   minNativeShell: '1.0.0',
+  languages: ['en', 'vi', 'ja', 'de', 'ko', 'es', 'fr', 'zh-Hant', 'pt', 'ar'],
 };
 fs.writeFileSync(path.join(PUBLIC, 'ota-manifest.json'), JSON.stringify(otaManifest, null, 2), 'utf8');
 console.log(`Auto-SEO generated ${GUIDES.length} guides, 3 legal/support pages, ota-manifest.json, robots.txt & sitemap.xml for ${DOMAIN}`);

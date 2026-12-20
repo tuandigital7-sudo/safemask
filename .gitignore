@@ -11,3 +11,5 @@ android/build/
 .env.local
 store-assets-2027/
 *.tsbuildinfo
+android/keystore/
+android/keystore.properties

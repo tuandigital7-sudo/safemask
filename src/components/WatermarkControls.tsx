@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Bookmark, Check, Trash2 } from 'lucide-react';
 import type { SavedWatermarkPreset, WatermarkConfig, WatermarkPosition } from '../types';
 import { useI18n } from '../i18n/I18nContext';
+import { getLanguageMeta } from '../i18n/languages';
 import {
   deleteWatermarkPreset,
   getSavedWatermarkPresets,
@@ -15,18 +16,26 @@ interface WatermarkControlsProps {
 
 const TEMPLATES = [
   'FOR VERIFICATION ONLY',
+  'CHỈ DÙNG ĐỂ XÁC MINH',
+  '本人確認専用・転用禁止',
+  'NUR ZUR VERIFIZIERUNG',
+  '본인확인용 • 무단복제금지',
+  'SOLO PARA VERIFICACIÓN',
+  'COPIE DE VÉRIFICATION',
+  '僅供核對身分使用',
+  'APENAS PARA VERIFICAÇÃO',
+  'للتحقق فقط • سري',
   'NO AI TRAINING • PERSONAL USE',
   'CONFIDENTIAL',
-  'NOT FOR PUBLIC USE',
-  'PERSONAL COPY',
-  'CHỈ DÙNG ĐỂ XÁC MINH',
 ];
 
 const POSITIONS: WatermarkPosition[] = ['tiled', 'diagonal', 'center', 'bottom-right', 'top-left'];
 const COLORS = ['#FFFFFF', '#10B981', '#00E676', '#F59E0B', '#EF4444', '#94A3B8'];
 
 export const WatermarkControls: React.FC<WatermarkControlsProps> = ({ config, onChange }) => {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+  const langDefault = getLanguageMeta(lang).defaultWatermark;
+  const sortedTemplates = [langDefault, ...TEMPLATES.filter((tpl) => tpl !== langDefault)];
   const [presets, setPresets] = useState<SavedWatermarkPreset[]>(() => getSavedWatermarkPresets());
   const [savedToast, setSavedToast] = useState(false);
 
@@ -52,6 +61,7 @@ export const WatermarkControls: React.FC<WatermarkControlsProps> = ({ config, on
         <span className="text-sm font-semibold text-white">{t('watermark.enable')}</span>
         <button
           type="button"
+          dir="ltr"
           onClick={() => update({ enabled: !config.enabled })}
           className={`w-12 h-6 rounded-full transition-colors p-0.5 ${
             config.enabled ? 'bg-emeraldbrand' : 'bg-elevated border border-borderdark'
@@ -69,7 +79,7 @@ export const WatermarkControls: React.FC<WatermarkControlsProps> = ({ config, on
       <div>
         <div className="text-xs text-slate-400 mb-2">{t('watermark.templates')}</div>
         <div className="flex flex-wrap gap-1.5">
-          {TEMPLATES.map((tpl) => (
+          {sortedTemplates.slice(0, 7).map((tpl) => (
             <button
               key={tpl}
               type="button"

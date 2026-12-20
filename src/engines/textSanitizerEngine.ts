@@ -33,30 +33,35 @@ const PATTERNS: PatternSpec[] = [
     type: 'PLATE',
     regex: /\b\d{2}[A-Z]{1,2}\d?[-.\s]\d{3}[.\s]?\d{2}\b/g,
   },
-  // US Social Security Number (XXX-XX-XXXX)
+  // US SSN, Korea RRN, Brazil CPF, UAE Emirates ID, Taiwan ID & Spain DNI/NIE
   {
     type: 'ID',
-    regex: /\b\d{3}-\d{2}-\d{4}\b/g,
+    regex: /\b\d{3}-\d{2}-\d{4}\b|\b\d{6}-[1-4]\d{6}\b|\b\d{3}\.\d{3}\.\d{3}-\d{2}\b|\b784-\d{4}-\d{7}-\d\b|\b[A-Z][12]\d{8}\b|\b\d{8}[A-Z]\b|\b[XYZ]\d{7}[A-Z]\b/g,
   },
   // US & International Phone Numbers + All Vietnamese Grouping Formats (4-3-3, 3-3-4, 4-2-2-2, continuous)
   {
     type: 'PHONE',
     regex: /(?<!\d)(?:\+1[\s.-]?)?\(?\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}(?!\d)|(?<!\d)(?:\+84|84|0)[\s.-]?(?:3|5|7|8|9)(?:[\s.-]?\d){8}(?!\d)|(?<!\d)\+[1-9]\d{1,2}[\s.-]?\(?\d{2,4}\)?[\s.-]\d{3,4}[\s.-]?\d{3,4}(?!\d)/g,
   },
+  // JP, KR & TW Mobile Formats (090-XXXX-XXXX, 010-XXXX-XXXX, 09XX-XXX-XXX)
+  {
+    type: 'PHONE',
+    regex: /(?<!\d)(?:0[789]0-\d{4}-\d{4}|010-\d{4}-\d{4}|09\d{2}-\d{3}-\d{3})(?!\d)/g,
+  },
   // Credit / Debit card numbers (16 digits grouped)
   {
     type: 'CARD',
     regex: /(?<!\d)(?:4\d{3}|5[1-5]\d{2}|3[47]\d{2}|9704)[\s-]?\d{4}[\s-]?\d{4}[\s-]?\d{4}(?!\d)/g,
   },
-  // Vietnamese CCCD (12 digits starting with 0)
+  // 12-digit National ID (Vietnam CCCD & Japan My Number)
   {
     type: 'ID',
-    regex: /(?<!\d)0[0-9]{11}(?!\d)/g,
+    regex: /(?<!\d)[0-9]{12}(?!\d)/g,
   },
-  // Contextual CMND / CCCD / ID / Passport
+  // Contextual National IDs across 10 languages
   {
     type: 'ID',
-    regex: /(?:CCCD|CMND|ID|Căn cước|Số định danh)\s*[:#-]?\s*([0-9]{9,12})/gi,
+    regex: /(?:CCCD|CMND|ID|Căn cước|Số định danh|マイナンバー|個人番号|주민등록번호|身分證字號|Ausweis-ID|DNI|CPF)\s*[:：#-]?\s*([A-Z0-9.-]{8,16})/gi,
     groupIndex: 1,
   },
   {

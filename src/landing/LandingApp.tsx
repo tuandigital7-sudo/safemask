@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowRight,
   Check,
@@ -10,11 +10,15 @@ import {
 } from 'lucide-react';
 import { SafeMaskLogo } from '../components/Logo';
 import type { Language } from '../types';
+import { SUPPORTED_LANGUAGES, getLanguageMeta, normalizeLanguageCode } from '../i18n/languages';
+import { translations } from '../i18n/translations';
 
 function initialLang(): Language {
   try {
-    const q = new URLSearchParams(window.location.search).get('lang');
-    if (q === 'en' || q === 'vi') return q;
+    const q = normalizeLanguageCode(new URLSearchParams(window.location.search).get('lang'));
+    if (q) return q;
+    const browser = normalizeLanguageCode(navigator.language);
+    if (browser) return browser;
   } catch {
     // ignore
   }
@@ -38,37 +42,44 @@ const GOOGLE_PLAY_URL = 'https://play.google.com/store/apps/details?id=com.safem
 export const LandingApp: React.FC = () => {
   const [lang, setLang] = useState<Language>(initialLang);
   const isVi = lang === 'vi';
+  const tr = (key: string) => translations[lang]?.[key] ?? translations.en[key] ?? key;
+
+  useEffect(() => {
+    const m = getLanguageMeta(lang);
+    document.documentElement.lang = lang;
+    document.documentElement.dir = m.dir;
+  }, [lang]);
 
   const visualTools = [
     {
       art: '/art/card-image.webp',
-      title: isVi ? 'Che Ảnh Vĩnh Viễn' : 'Image Shield',
-      desc: isVi ? 'Che đen, làm mờ, pixelate, cắt ảnh & đóng dấu' : 'Blackout, blur, pixelate, crop & watermark',
+      title: tr('tool.imageShield.title'),
+      desc: tr('tool.imageShield.desc'),
     },
     {
       art: '/art/card-ai.webp',
-      title: isVi ? 'Lọc Văn Bản AI' : 'AI Privacy Copy',
-      desc: isVi ? 'Ẩn SSN, SĐT, Email trước khi dán vào ChatGPT' : 'Mask SSN, phone & email before ChatGPT',
+      title: tr('tool.textSanitizer.title'),
+      desc: tr('tool.textSanitizer.desc'),
     },
     {
       art: '/art/card-pdf.webp',
-      title: isVi ? 'Bảo Vệ PDF' : 'PDF Shield',
-      desc: isVi ? 'Xuất PDF dạng ảnh không thể khôi phục chữ gốc' : 'Permanent rasterized PDF redaction',
+      title: tr('tool.pdfShield.title'),
+      desc: tr('tool.pdfShield.desc'),
     },
     {
       art: '/art/card-ocr.webp',
-      title: isVi ? 'Quét OCR Cục Bộ' : 'Smart Redact OCR',
-      desc: isVi ? 'Tự gợi ý SĐT, Email, CCCD/ID ngay trên máy' : 'Auto-detect sensitive info on-device',
+      title: tr('tool.smartOcr.title'),
+      desc: tr('tool.smartOcr.desc'),
     },
     {
       art: '/art/card-meta.webp',
-      title: isVi ? 'Xóa GPS & EXIF' : 'Metadata Cleaner',
-      desc: isVi ? 'Xóa tọa độ vị trí & xác minh 0 EXIF còn sót' : 'Strip GPS location & verify 0 EXIF left',
+      title: tr('tool.metadataCleaner.title'),
+      desc: tr('tool.metadataCleaner.desc'),
     },
     {
       art: '/art/card-batch.webp',
-      title: isVi ? 'Xử Lý Hàng Loạt' : 'Batch Shield',
-      desc: isVi ? 'Bảo vệ & đóng dấu tới 30 ảnh cùng lúc' : 'Protect & watermark up to 30 photos',
+      title: tr('tool.batchShield.title'),
+      desc: tr('tool.batchShield.desc'),
     },
   ];
 
@@ -137,19 +148,26 @@ export const LandingApp: React.FC = () => {
             </div>
           </a>
           <div className="flex items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => setLang(isVi ? 'en' : 'vi')}
-              className="px-3 py-1.5 rounded-full bg-surface border border-borderdark text-xs font-bold text-slate-200 inline-flex items-center gap-1.5 hover:border-emeraldbrand transition"
-            >
-              <Globe className="w-3.5 h-3.5 text-emeraldbrand-bright" />
-              {isVi ? 'English' : 'Tiếng Việt'}
-            </button>
+            <div className="relative inline-flex items-center">
+              <Globe className="w-3.5 h-3.5 text-emeraldbrand-bright absolute left-3 rtl:left-auto rtl:right-3 pointer-events-none" />
+              <select
+                aria-label="Select Language"
+                value={lang}
+                onChange={(e) => setLang(e.target.value as Language)}
+                className="pl-8 pr-3 rtl:pl-3 rtl:pr-8 py-1.5 rounded-full bg-surface border border-borderdark text-xs font-bold text-slate-200 hover:border-emeraldbrand focus:outline-none cursor-pointer"
+              >
+                {SUPPORTED_LANGUAGES.map((l) => (
+                  <option key={l.code} value={l.code} className="bg-obsidian text-white">
+                    {l.nativeLabel} ({l.isoBadge})
+                  </option>
+                ))}
+              </select>
+            </div>
             <a
-              href="/web/"
+              href={`/web/?lang=${lang}`}
               className="px-4 py-2 rounded-xl btn-primary-2027 font-extrabold text-xs transition"
             >
-              {isVi ? 'Mở Web App' : 'Launch Web App'}
+              {isVi ? 'Mở Web App' : 'Web App'}
             </a>
           </div>
         </div>
@@ -177,21 +195,19 @@ export const LandingApp: React.FC = () => {
                 </span>
               </div>
 
-              <h1 className="text-4xl sm:text-6xl font-black tracking-tight text-white leading-[1.05]">
-                {isVi ? 'Che dữ liệu.\nChia sẻ an toàn.' : 'Hide it. Share it.\nStay safe.'}
+              <h1 className="text-4xl sm:text-6xl font-black tracking-tight text-white leading-[1.08]">
+                {tr('app.slogan')}
               </h1>
 
               <p className="text-sm sm:text-lg text-slate-300 leading-relaxed max-w-xl">
-                {isVi
-                  ? 'Chấm điểm bảo mật ảnh (0–100), che CCCD/SĐT vĩnh viễn, xóa GPS ẩn, bảo vệ PDF và lọc văn bản trước khi gửi cho AI.'
-                  : 'Score photo privacy (0–100), permanently redact photos & PDFs, strip hidden GPS/EXIF, and sanitize text before ChatGPT.'}
+                {tr('score.emptyDesc')}
               </p>
 
               {/* 3 HIGH-CONTRAST GLOWING PLATFORM BUTTONS RIGHT IN HERO */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 pt-3">
                 {/* 1. Web App (/web) — 2027 Bio-Emerald -> Luminous Cyan */}
                 <a
-                  href="/web/"
+                  href={`/web/?lang=${lang}`}
                   className="group flex items-center gap-3.5 px-5 py-4 rounded-2xl btn-primary-2027 ring-2 ring-luminous-bright/60 transition active:scale-[0.98]"
                 >
                   <div className="w-11 h-11 rounded-xl bg-obsidian/15 flex items-center justify-center shrink-0">

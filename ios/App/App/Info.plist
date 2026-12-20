@@ -4,6 +4,19 @@
 <dict>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>en</string>
+		<string>vi</string>
+		<string>ja</string>
+		<string>de</string>
+		<string>ko</string>
+		<string>es</string>
+		<string>fr</string>
+		<string>zh-Hant</string>
+		<string>pt-BR</string>
+		<string>ar</string>
+	</array>
 	<key>CFBundleDisplayName</key>
 	<string>SafeMask</string>
 	<key>CFBundleExecutable</key>
