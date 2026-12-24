@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Check,
@@ -21,14 +21,19 @@ import {
   shareOrDownloadFile,
 } from '../engines/redactionEngine';
 import { runLocalOcrScan } from '../engines/ocrEngine';
-import { detectVisualCodesAndFaces } from '../engines/visionDetectEngine';
+import { dedupeRedactionBoxes, detectVisualCodesAndFaces } from '../engines/visionDetectEngine';
 import { trackEvent } from '../services/analytics';
 import { addHistoryEntry } from '../services/history';
 import { triggerLightHaptic, triggerSuccessHaptic } from '../services/haptics';
 
-export const SmartOcrScreen: React.FC<{ isPro?: boolean }> = ({ isPro = false }) => {
+export const SmartOcrScreen: React.FC<{
+  isPro?: boolean;
+  incomingToken?: number;
+  incomingFile?: File;
+}> = ({ isPro = false, incomingToken, incomingFile }) => {
   const { t } = useI18n();
   const fileRef = useRef<HTMLInputElement>(null);
+  const lastTokenRef = useRef<number | undefined>(undefined);
 
   const [file, setFile] = useState<File | null>(null);
   const [imgEl, setImgEl] = useState<HTMLImageElement | null>(null);
@@ -45,16 +50,27 @@ export const SmartOcrScreen: React.FC<{ isPro?: boolean }> = ({ isPro = false })
 
   const handleFile = async (f?: File | null) => {
     if (!f) return;
-    const loaded = await loadImageFromFile(f);
-    setFile(f);
-    setImgEl(loaded);
-    setSuggestions([]);
-    setAppliedBoxes([]);
-    setUndoSnapshot(null);
-    setHasScanned(false);
-    setStatusMsg(null);
-    trackEvent('image_import', { tool: 'smart-ocr' });
+    try {
+      const loaded = await loadImageFromFile(f);
+      setFile(f);
+      setImgEl(loaded);
+      setSuggestions([]);
+      setAppliedBoxes([]);
+      setUndoSnapshot(null);
+      setHasScanned(false);
+      setStatusMsg(null);
+      trackEvent('image_import', { tool: 'smart-ocr' });
+    } catch {
+      setStatusMsg(t('score.importError'));
+    }
   };
+
+  useEffect(() => {
+    if (!incomingFile || incomingToken === undefined) return;
+    if (lastTokenRef.current === incomingToken) return;
+    lastTokenRef.current = incomingToken;
+    handleFile(incomingFile);
+  }, [incomingToken, incomingFile]);
 
   const handleScan = async () => {
     if (!file || !imgEl) return;
@@ -63,13 +79,16 @@ export const SmartOcrScreen: React.FC<{ isPro?: boolean }> = ({ isPro = false })
     setStatusMsg(null);
     trackEvent('ocr_start', { tool: 'smart-ocr' });
     try {
-      const [visionBoxes, ocrResult] = await Promise.all([
-        detectVisualCodesAndFaces(imgEl),
-        runLocalOcrScan(file, imgEl.naturalWidth, imgEl.naturalHeight, (pct) =>
-          setProgress(Math.max(15, pct))
-        ),
-      ]);
-      const combined = [...visionBoxes, ...ocrResult.boxes];
+      const visionBoxes = await detectVisualCodesAndFaces(imgEl);
+      const ocrResult = await runLocalOcrScan(
+        imgEl,
+        imgEl.naturalWidth,
+        imgEl.naturalHeight,
+        (pct) => setProgress(Math.max(15, pct)),
+        undefined,
+        visionBoxes
+      );
+      const combined = dedupeRedactionBoxes([...visionBoxes, ...ocrResult.boxes]);
       setSuggestions(combined);
       setHasScanned(true);
       triggerLightHaptic();
@@ -160,7 +179,11 @@ export const SmartOcrScreen: React.FC<{ isPro?: boolean }> = ({ isPro = false })
         type="file"
         accept="image/*"
         className="hidden"
-        onChange={(e) => handleFile(e.target.files?.[0])}
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = '';
+          handleFile(f);
+        }}
       />
 
       {!imgEl ? (

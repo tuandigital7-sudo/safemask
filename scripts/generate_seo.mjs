@@ -330,7 +330,7 @@ fs.writeFileSync(path.join(PUBLIC, 'sitemap.xml'), sitemap, 'utf8');
 // 4. Write Cloud-OTA Manifest (Zero Store-Wait Architecture)
 const otaManifest = {
   version: '2.0.0',
-  bundleHash: `2027-v2.0-10lang-${TODAY}`,
+  bundleHash: `2027-v2.1-1tap-${TODAY}`,
   updatedAt: new Date().toISOString(),
   minNativeShell: '1.0.0',
   languages: ['en', 'vi', 'ja', 'de', 'ko', 'es', 'fr', 'zh-Hant', 'pt', 'ar'],

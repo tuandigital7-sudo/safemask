@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { Capacitor } from '@capacitor/core';
 import { StatusBar, Style } from '@capacitor/status-bar';
-import type { EntitlementState, MainTab, ToolRoute } from './types';
+import type { EntitlementState, MainTab, RedactionBox, ToolRoute } from './types';
 import { useI18n } from './i18n/I18nContext';
 import { SUPPORTED_LANGUAGES, getLanguageMeta } from './i18n/languages';
 import { SafeMaskLogo } from './components/Logo';
@@ -67,6 +67,13 @@ export const App: React.FC = () => {
   const [route, setRoute] = useState<ToolRoute>('home');
   const [favorites, setFavorites] = useState<ToolRoute[]>(() => getFavoriteTools());
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [handoff, setHandoff] = useState<{
+    token: number;
+    route: ToolRoute;
+    file?: File;
+    imgEl?: HTMLImageElement;
+    boxes?: RedactionBox[];
+  } | null>(null);
 
   const [entitlement, setEntitlement] = useState<EntitlementState>({
     isPro: !ENABLE_STORE_PAYWALL,
@@ -106,10 +113,33 @@ export const App: React.FC = () => {
   };
 
   const openTool = (next: ToolRoute) => {
+    setHandoff(null);
     setRoute(next);
     if (next !== 'home') {
       trackEvent('feature_usage', { tool: next });
     }
+  };
+
+  const openToolWithFile = (next: ToolRoute, file: File) => {
+    setHandoff({ token: Date.now() + Math.random(), route: next, file });
+    setRoute(next);
+    trackEvent('feature_usage', { tool: next, source: 'one_tap' });
+  };
+
+  const openImageShieldWithState = (
+    file: File | null,
+    imgEl: HTMLImageElement,
+    boxes: RedactionBox[]
+  ) => {
+    setHandoff({
+      token: Date.now() + Math.random(),
+      route: 'image-shield',
+      file: file || undefined,
+      imgEl,
+      boxes,
+    });
+    setRoute('image-shield');
+    trackEvent('feature_usage', { tool: 'image-shield', source: 'score_handoff' });
   };
 
   const handleInstallPwa = async () => {
@@ -178,7 +208,7 @@ export const App: React.FC = () => {
               {t('app.name')}
             </span>
             <span className="px-2 py-0.5 rounded-full bg-emeraldbrand/15 border border-luminous-bright/35 text-[10px] font-black text-emeraldbrand-bright tracking-wider">
-              2.0
+              2.1
             </span>
           </div>
         )}
@@ -251,6 +281,7 @@ export const App: React.FC = () => {
         {route === 'home' && tab === 'home' && (
           <HomeScreen
             onOpenTool={openTool}
+            onOneTapPickFile={openToolWithFile}
             favorites={favorites}
             onToggleFavorite={(tool) => setFavorites(toggleFavoriteTool(tool))}
           />
@@ -261,7 +292,14 @@ export const App: React.FC = () => {
         )}
 
         {route === 'image-shield' && (
-          <ImageShieldScreen isPro={entitlement.isPro} onOpenPaywall={() => openTool('paywall')} />
+          <ImageShieldScreen
+            isPro={entitlement.isPro}
+            onOpenPaywall={() => openTool('paywall')}
+            incomingToken={handoff?.route === 'image-shield' ? handoff.token : undefined}
+            incomingFile={handoff?.route === 'image-shield' ? handoff.file : undefined}
+            incomingImgEl={handoff?.route === 'image-shield' ? handoff.imgEl : undefined}
+            incomingBoxes={handoff?.route === 'image-shield' ? handoff.boxes : undefined}
+          />
         )}
         {route === 'watermark' && (
           <ImageShieldScreen
@@ -277,12 +315,23 @@ export const App: React.FC = () => {
             </div>
           }
         >
-          {route === 'smart-ocr' && <SmartOcrScreen isPro={entitlement.isPro} />}
+          {route === 'smart-ocr' && (
+            <SmartOcrScreen
+              isPro={entitlement.isPro}
+              incomingToken={handoff?.route === 'smart-ocr' ? handoff.token : undefined}
+              incomingFile={handoff?.route === 'smart-ocr' ? handoff.file : undefined}
+            />
+          )}
           {route === 'text-sanitizer' && <TextSanitizerScreen />}
           {route === 'pdf-shield' && (
             <PdfShieldScreen isPro={entitlement.isPro} onOpenPaywall={() => openTool('paywall')} />
           )}
-          {route === 'metadata-cleaner' && <MetadataCleanerScreen />}
+          {route === 'metadata-cleaner' && (
+            <MetadataCleanerScreen
+              incomingToken={handoff?.route === 'metadata-cleaner' ? handoff.token : undefined}
+              incomingFile={handoff?.route === 'metadata-cleaner' ? handoff.file : undefined}
+            />
+          )}
           {route === 'batch-shield' && (
             <BatchShieldScreen isPro={entitlement.isPro} onOpenPaywall={() => openTool('paywall')} />
           )}
@@ -291,6 +340,9 @@ export const App: React.FC = () => {
             <PrivacyScoreScreen
               isPro={entitlement.isPro}
               onOpenPaywall={() => openTool('paywall')}
+              incomingToken={handoff?.route === 'privacy-score' ? handoff.token : undefined}
+              incomingFile={handoff?.route === 'privacy-score' ? handoff.file : undefined}
+              onEditInImageShield={openImageShieldWithState}
             />
           )}
         </Suspense>

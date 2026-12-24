@@ -214,7 +214,11 @@ export const PdfShieldScreen: React.FC<PdfShieldScreenProps> = ({ isPro, onOpenP
         type="file"
         accept="application/pdf"
         className="hidden"
-        onChange={(e) => handleImport(e.target.files?.[0])}
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = '';
+          handleImport(f);
+        }}
       />
 
       {!loadedPdf ? (

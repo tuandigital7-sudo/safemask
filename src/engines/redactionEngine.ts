@@ -439,12 +439,15 @@ export async function renderViralScoreCard(
   const ds = document.createElement('canvas');
   ds.width = 24;
   ds.height = 42;
-  const dctx = ds.getContext('2d');
+  const dctx = ds.getContext('2d', { willReadFrequently: true });
   if (dctx) {
     dctx.drawImage(source, 0, 0, ds.width, ds.height);
+    const dsPixels = dctx.getImageData(0, 0, ds.width, ds.height);
+    boxBlurImageData(dsPixels, 3);
+    dctx.putImageData(dsPixels, 0, 0);
     ctx.save();
     ctx.globalAlpha = 0.24;
-    ctx.filter = 'blur(24px)';
+    ctx.imageSmoothingEnabled = true;
     ctx.drawImage(ds, 0, 0, W, H);
     ctx.restore();
   }
@@ -620,15 +623,51 @@ export async function renderProtectedImage(
   return blob;
 }
 
-export function downloadBlob(blob: Blob, filename: string): void {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  setTimeout(() => URL.revokeObjectURL(url), 1500);
+export type SaveResultStatus = 'saved' | 'shared' | 'downloaded' | 'cancelled' | 'failed';
+
+export function isIosWebBrowser(): boolean {
+  if (typeof navigator === 'undefined' || Capacitor.isNativePlatform()) return false;
+  const ua = navigator.userAgent || '';
+  return /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+}
+
+export function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      resolve(typeof reader.result === 'string' ? reader.result : '');
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(blob);
+  });
+}
+
+export function downloadBlob(blob: Blob, filename: string): boolean {
+  try {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.rel = 'noopener';
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => {
+      if (a.parentNode) a.parentNode.removeChild(a);
+    }, 500);
+    // Keep object URL alive generously so slow mobile browsers finish writing the file
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function isUserAbortError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const name = (err as { name?: string }).name || '';
+  const msg = String((err as { message?: string }).message || '').toLowerCase();
+  return name === 'AbortError' || msg.includes('cancel') || msg.includes('abort');
 }
 
 function blobToBase64(blob: Blob): Promise<string> {
@@ -647,8 +686,8 @@ export async function shareOrDownloadFile(
   blob: Blob,
   filename: string,
   title = 'SafeMask Protected File'
-): Promise<'shared' | 'downloaded'> {
-  // 1. Native Capacitor Share Sheet on iOS / Android (supports Save Image, Save to Files, AirDrop, etc.)
+): Promise<SaveResultStatus> {
+  // 1. Native Capacitor Share Sheet on iOS / Android (Save Image, Save to Files, AirDrop, etc.)
   if (Capacitor.isNativePlatform()) {
     try {
       const safeName = `${Date.now()}-${filename.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
@@ -664,13 +703,14 @@ export async function shareOrDownloadFile(
         dialogTitle: title,
       });
       return 'shared';
-    } catch {
-      // Fallback below
+    } catch (err) {
+      if (isUserAbortError(err)) return 'cancelled';
+      return 'failed';
     }
   }
 
   // 2. Web Share API (iOS Safari / Android Chrome)
-  const file = new File([blob], filename, { type: blob.type });
+  const file = new File([blob], filename, { type: blob.type || 'image/jpeg' });
   if (typeof navigator !== 'undefined' && navigator.share && navigator.canShare?.({ files: [file] })) {
     try {
       await navigator.share({
@@ -678,30 +718,45 @@ export async function shareOrDownloadFile(
         files: [file],
       });
       return 'shared';
-    } catch {
-      // User cancelled or unsupported; fallback to download
+    } catch (err) {
+      if (isUserAbortError(err)) return 'cancelled';
+      // Fall through to standard download only if sharing is genuinely unsupported
     }
   }
 
-  // 3. Standard Download (Desktop browsers)
-  downloadBlob(blob, filename);
-  return 'downloaded';
+  // 3. Standard Download (Desktop / fallback browsers)
+  return downloadBlob(blob, filename) ? 'downloaded' : 'failed';
 }
 
 /**
- * Unified Save helper that works on iOS/Android Capacitor WKWebView
- * (where `<a download>` on blob URLs is silently ignored by iOS WebKit)
- * as well as desktop browsers.
+ * Unified 1-tap Save helper that works across:
+ * - iOS/Android Capacitor WKWebView (Share Sheet -> Save Image / Files; never dead `<a download>`)
+ * - iOS Safari mobile web (prefers Web Share Sheet so user gets native "Save Image" to Photos)
+ * - Desktop & Android Chrome browsers (direct `<a download>` with generous blob lifetime)
  */
 export async function saveFileToDevice(
   blob: Blob,
   filename: string,
   title = 'Save Protected File'
-): Promise<'saved' | 'downloaded'> {
+): Promise<SaveResultStatus> {
   if (Capacitor.isNativePlatform()) {
-    await shareOrDownloadFile(blob, filename, title);
-    return 'saved';
+    const res = await shareOrDownloadFile(blob, filename, title);
+    return res === 'shared' ? 'saved' : res;
   }
-  downloadBlob(blob, filename);
-  return 'downloaded';
+
+  // On iOS Safari web/PWA, `<a download>` saves to Files (often silently) instead of Photos;
+  // Web Share Sheet offers 1-tap "Save Image" directly into Camera Roll if available.
+  if (isIosWebBrowser() && blob.type.startsWith('image/')) {
+    const file = new File([blob], filename, { type: blob.type });
+    if (typeof navigator !== 'undefined' && navigator.share && navigator.canShare?.({ files: [file] })) {
+      try {
+        await navigator.share({ title, files: [file] });
+        return 'saved';
+      } catch (err) {
+        if (isUserAbortError(err)) return 'cancelled';
+      }
+    }
+  }
+
+  return downloadBlob(blob, filename) ? 'downloaded' : 'failed';
 }

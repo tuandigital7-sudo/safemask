@@ -1,5 +1,6 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   Brush,
   Camera,
   Check,
@@ -24,6 +25,7 @@ import { useI18n } from '../i18n/I18nContext';
 import { RedactionCanvas } from '../components/RedactionCanvas';
 import { WatermarkControls } from '../components/WatermarkControls';
 import { StickyActionBar } from '../components/StickyActionBar';
+import { SaveConfirmSheet } from '../components/SaveConfirmSheet';
 import {
   cropImageElement,
   loadImageFromFile,
@@ -41,6 +43,10 @@ interface ImageShieldScreenProps {
   initialWatermarkOpen?: boolean;
   isPro?: boolean;
   onOpenPaywall?: () => void;
+  incomingToken?: number;
+  incomingFile?: File;
+  incomingImgEl?: HTMLImageElement;
+  incomingBoxes?: RedactionBox[];
 }
 
 interface CanvasSnapshot {
@@ -64,10 +70,15 @@ export const ImageShieldScreen: React.FC<ImageShieldScreenProps> = ({
   initialWatermarkOpen = false,
   isPro = false,
   onOpenPaywall,
+  incomingToken,
+  incomingFile,
+  incomingImgEl,
+  incomingBoxes,
 }) => {
   const { t } = useI18n();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
+  const lastTokenRef = useRef<number | undefined>(undefined);
 
   const [imgEl, setImgEl] = useState<HTMLImageElement | null>(null);
   const [originalImgEl, setOriginalImgEl] = useState<HTMLImageElement | null>(null);
@@ -95,6 +106,9 @@ export const ImageShieldScreen: React.FC<ImageShieldScreenProps> = ({
   const [includeSafeMaskTag, setIncludeSafeMaskTag] = useState(!isPro);
   const [isExporting, setIsExporting] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
+  const [lastSavedBlob, setLastSavedBlob] = useState<Blob | null>(null);
+  const [showSaveSheet, setShowSaveSheet] = useState(false);
 
   const totalEditsCount = boxes.length + strokes.length;
 
@@ -186,6 +200,8 @@ export const ImageShieldScreen: React.FC<ImageShieldScreenProps> = ({
 
   const handleImport = async (file?: File | null) => {
     if (!file) return;
+    setImportError(null);
+    setStatusMsg(null);
     try {
       const loaded = await loadImageFromFile(file);
       const isPng = file.type === 'image/png';
@@ -200,12 +216,36 @@ export const ImageShieldScreen: React.FC<ImageShieldScreenProps> = ({
       setRedoStack([]);
       setCropRect(null);
       setZoom(1);
-      setStatusMsg(null);
+      setLastSavedBlob(null);
       trackEvent('image_import', { tool: initialWatermarkOpen ? 'watermark' : 'image-shield' });
     } catch {
-      // ignore invalid image
+      setImportError(t('score.importError'));
     }
   };
+
+  useEffect(() => {
+    if (incomingToken === undefined || lastTokenRef.current === incomingToken) return;
+    lastTokenRef.current = incomingToken;
+    if (incomingImgEl) {
+      const isPng = incomingFile?.type === 'image/png';
+      const base = (incomingFile?.name || 'protected').replace(/\.[^.]+$/, '');
+      setImgEl(incomingImgEl);
+      setOriginalImgEl(incomingImgEl);
+      setSourceMime(isPng ? 'image/png' : 'image/jpeg');
+      setFileName(`${base}-safemask.${isPng ? 'png' : 'jpg'}`);
+      setBoxes(incomingBoxes || []);
+      setStrokes([]);
+      setUndoStack([]);
+      setRedoStack([]);
+      setCropRect(null);
+      setZoom(1);
+      setStatusMsg(null);
+      setImportError(null);
+      setLastSavedBlob(null);
+    } else if (incomingFile) {
+      handleImport(incomingFile);
+    }
+  }, [incomingToken, incomingFile, incomingImgEl, incomingBoxes]);
 
   const handleExport = async (share: boolean) => {
     if (!imgEl) return;
@@ -224,30 +264,38 @@ export const ImageShieldScreen: React.FC<ImageShieldScreenProps> = ({
         },
         sourceMime
       );
+      setLastSavedBlob(blob);
 
-      if (share) {
-        await shareOrDownloadFile(blob, fileName, 'SafeMask Protected Photo');
-        trackEvent('share', { tool: 'image-shield' });
-      } else {
-        await saveFileToDevice(blob, fileName, 'Save Protected Photo');
+      const status = share
+        ? await shareOrDownloadFile(blob, fileName, 'SafeMask Protected Photo')
+        : await saveFileToDevice(blob, fileName, 'Save Protected Photo');
+
+      if (share) trackEvent('share', { tool: 'image-shield' });
+
+      if (status === 'downloaded' || status === 'saved' || status === 'shared') {
+        triggerSuccessHaptic();
+        setStatusMsg(t('image.exportedSuccess'));
+      } else if (status === 'failed') {
+        setStatusMsg(t('common.saveFailed'));
+        setShowSaveSheet(true);
       }
 
-      triggerSuccessHaptic();
-      trackEvent('redaction_complete', {
-        tool: 'image-shield',
-        count: totalEditsCount,
-        hasWatermark: watermark.enabled,
-      });
-      trackEvent('export_complete', {
-        tool: 'image-shield',
-        format: sourceMime === 'image/png' ? 'png' : 'jpeg',
-      });
-      addHistoryEntry({
-        tool: initialWatermarkOpen ? 'watermark' : 'image-shield',
-        itemCount: 1,
-        regionsRedacted: totalEditsCount,
-      });
-      setStatusMsg(t('image.exportedSuccess'));
+      if (status !== 'cancelled' && status !== 'failed') {
+        trackEvent('redaction_complete', {
+          tool: 'image-shield',
+          count: totalEditsCount,
+          hasWatermark: watermark.enabled,
+        });
+        trackEvent('export_complete', {
+          tool: 'image-shield',
+          format: sourceMime === 'image/png' ? 'png' : 'jpeg',
+        });
+        addHistoryEntry({
+          tool: initialWatermarkOpen ? 'watermark' : 'image-shield',
+          itemCount: 1,
+          regionsRedacted: totalEditsCount,
+        });
+      }
     } finally {
       setIsExporting(false);
     }
@@ -260,7 +308,11 @@ export const ImageShieldScreen: React.FC<ImageShieldScreenProps> = ({
         type="file"
         accept="image/*"
         className="hidden"
-        onChange={(e) => handleImport(e.target.files?.[0])}
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = '';
+          handleImport(f);
+        }}
       />
       <input
         ref={cameraInputRef}
@@ -268,8 +320,18 @@ export const ImageShieldScreen: React.FC<ImageShieldScreenProps> = ({
         accept="image/*"
         capture="environment"
         className="hidden"
-        onChange={(e) => handleImport(e.target.files?.[0])}
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = '';
+          handleImport(f);
+        }}
       />
+      {importError && (
+        <div className="flex items-center gap-2 text-xs text-red-200 bg-red-500/15 border border-red-500/45 rounded-2xl px-3.5 py-2.5">
+          <AlertTriangle className="w-4 h-4 text-red-400 shrink-0" />
+          <span>{importError}</span>
+        </div>
+      )}
 
       {!imgEl ? (
         <div className="glass-panel rounded-3xl p-8 text-center space-y-5 mt-4 relative overflow-hidden">
@@ -640,9 +702,20 @@ export const ImageShieldScreen: React.FC<ImageShieldScreenProps> = ({
           </div>
 
           {statusMsg && (
-            <div className="flex items-center gap-2 text-xs text-emeraldbrand-bright bg-emeraldbrand/15 border border-luminous-bright/35 rounded-xl px-3.5 py-2.5">
-              <Check className="w-4 h-4 shrink-0" />
-              <span>{statusMsg}</span>
+            <div className="flex items-center justify-between gap-2 text-xs text-emeraldbrand-bright bg-emeraldbrand/15 border border-luminous-bright/35 rounded-xl px-3.5 py-2.5">
+              <div className="flex items-center gap-2 min-w-0">
+                <Check className="w-4 h-4 shrink-0" />
+                <span className="truncate">{statusMsg}</span>
+              </div>
+              {lastSavedBlob && (
+                <button
+                  type="button"
+                  onClick={() => setShowSaveSheet(true)}
+                  className="underline font-bold text-[11px] shrink-0"
+                >
+                  {t('score.saveFallbackBtn')}
+                </button>
+              )}
             </div>
           )}
 
@@ -670,6 +743,14 @@ export const ImageShieldScreen: React.FC<ImageShieldScreenProps> = ({
             </div>
           </StickyActionBar>
         </>
+      )}
+
+      {showSaveSheet && lastSavedBlob && (
+        <SaveConfirmSheet
+          blob={lastSavedBlob}
+          filename={fileName}
+          onClose={() => setShowSaveSheet(false)}
+        />
       )}
     </div>
   );

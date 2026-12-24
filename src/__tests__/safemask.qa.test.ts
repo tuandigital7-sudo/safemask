@@ -23,9 +23,12 @@ import {
 import { translations } from '../i18n/translations';
 import { SUPPORTED_LANGUAGES } from '../i18n/languages';
 import { inspectImageMetadata } from '../engines/metadataEngine';
-import { computeScoreFromFindings } from '../engines/privacyScoreEngine';
+import { computePostFixScore, computeScoreFromFindings } from '../engines/privacyScoreEngine';
 import { extractSensitiveBoxesFromWords } from '../engines/ocrEngine';
-import { scanQrFinderBoxesFromGrayscale } from '../engines/visionDetectEngine';
+import {
+  dedupeRedactionBoxes,
+  scanQrFinderBoxesFromGrayscale,
+} from '../engines/visionDetectEngine';
 import {
   CURRENT_BUNDLE_VERSION,
   getStoredBundleHash,
@@ -360,6 +363,57 @@ describe('SafeMask QA Suite', () => {
       for (let i = 0; i < gray.length; i++) invertedGray[i] = 255 - gray[i];
       const foundInverted = scanQrFinderBoxesFromGrayscale(invertedGray, W, H);
       expect(foundInverted.length).toBe(1);
+    });
+
+    it('rejects collinear false-positive finder triplets (non-L-shape UI bars/receipts)', () => {
+      const W = 280;
+      const H = 160;
+      const gray = new Uint8Array(W * H).fill(245);
+      const drawFinder = (ox: number, oy: number, mod = 3) => {
+        for (let my = 0; my < 7; my++) {
+          for (let mx = 0; mx < 7; mx++) {
+            const isBorder = mx === 0 || mx === 6 || my === 0 || my === 6;
+            const isCore = mx >= 2 && mx <= 4 && my >= 2 && my <= 4;
+            const val = isBorder || isCore ? 15 : 245;
+            for (let py = 0; py < mod; py++) {
+              for (let px = 0; px < mod; px++) {
+                gray[(oy + my * mod + py) * W + (ox + mx * mod + px)] = val;
+              }
+            }
+          }
+        }
+      };
+      // 3 collinear patterns in a single horizontal row (must NOT be flagged as QR)
+      drawFinder(20, 60, 3);
+      drawFinder(110, 60, 3);
+      drawFinder(200, 60, 3);
+
+      expect(scanQrFinderBoxesFromGrayscale(gray, W, H).length).toBe(0);
+    });
+
+    it('deduplicates overlapping Vision + OCR boxes prioritizing Vision', () => {
+      const deduped = dedupeRedactionBoxes([
+        { id: 'ocr-1', x: 0.2, y: 0.2, width: 0.25, height: 0.25, mode: 'blackout', label: 'ID / CCCD', source: 'ocr' },
+        { id: 'vis-1', x: 0.21, y: 0.21, width: 0.24, height: 0.24, mode: 'blackout', label: 'QR CODE', source: 'vision' },
+        { id: 'ocr-2', x: 0.7, y: 0.7, width: 0.2, height: 0.08, mode: 'blackout', label: 'PHONE', source: 'ocr' },
+      ]);
+      expect(deduped.length).toBe(2);
+      expect(deduped.some((b) => b.id === 'vis-1')).toBe(true);
+      expect(deduped.some((b) => b.id === 'ocr-2')).toBe(true);
+    });
+
+    it('computes honest post-fix score when auto-boxes are removed or OCR is incomplete', () => {
+      const orig = [
+        { id: 'b1', x: 0.1, y: 0.1, width: 0.2, height: 0.1, mode: 'blackout' as const, label: 'ID / CCCD' },
+        { id: 'b2', x: 0.1, y: 0.4, width: 0.2, height: 0.08, mode: 'blackout' as const, label: 'PHONE' },
+      ];
+      expect(computePostFixScore(orig, orig, 0, true)).toBe(100);
+      // User deleted ID box -> score must NOT falsely report 100
+      expect(computePostFixScore(orig, [orig[1]], 0, true)).toBe(78);
+      // OCR did not complete -> capped at 85 even with 0 EXIF
+      expect(computePostFixScore([], [], 0, false)).toBe(85);
+      // Deselected box must NOT count as covered
+      expect(computePostFixScore(orig, [{ ...orig[0], selected: false }, orig[1]], 0, true)).toBe(78);
     });
 
     it('detects API secrets, IBANs, and license plates with deterministic AI round-trip restore', () => {

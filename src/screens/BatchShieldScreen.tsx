@@ -211,7 +211,10 @@ export const BatchShieldScreen: React.FC<BatchShieldScreenProps> = ({ isPro, onO
         accept="image/*"
         multiple
         className="hidden"
-        onChange={(e) => handleSelect(e.target.files)}
+        onChange={(e) => {
+          handleSelect(e.target.files);
+          e.target.value = '';
+        }}
       />
 
       {/* Plan Limit Banner */}

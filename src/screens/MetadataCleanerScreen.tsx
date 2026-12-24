@@ -21,10 +21,14 @@ import { trackEvent } from '../services/analytics';
 import { addHistoryEntry } from '../services/history';
 import { triggerSuccessHaptic } from '../services/haptics';
 
-export const MetadataCleanerScreen: React.FC = () => {
+export const MetadataCleanerScreen: React.FC<{
+  incomingToken?: number;
+  incomingFile?: File;
+}> = ({ incomingToken, incomingFile }) => {
   const { t } = useI18n();
   const fileRef = useRef<HTMLInputElement>(null);
   const particleCanvasRef = useRef<HTMLCanvasElement>(null);
+  const lastTokenRef = useRef<number | undefined>(undefined);
 
   const [file, setFile] = useState<File | null>(null);
   const [inspection, setInspection] = useState<MetadataInspection | null>(null);
@@ -46,6 +50,13 @@ export const MetadataCleanerScreen: React.FC = () => {
       setIsProcessing(false);
     }
   };
+
+  useEffect(() => {
+    if (!incomingFile || incomingToken === undefined) return;
+    if (lastTokenRef.current === incomingToken) return;
+    lastTokenRef.current = incomingToken;
+    handleImport(incomingFile);
+  }, [incomingToken, incomingFile]);
 
   // GPS Pin Shatter Particle Burst Effect on Clean
   useEffect(() => {
@@ -136,7 +147,11 @@ export const MetadataCleanerScreen: React.FC = () => {
         type="file"
         accept="image/*"
         className="hidden"
-        onChange={(e) => handleImport(e.target.files?.[0])}
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = '';
+          handleImport(f);
+        }}
       />
 
       {!file ? (

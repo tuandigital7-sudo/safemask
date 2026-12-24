@@ -185,7 +185,11 @@ export const PrivacyCheckScreen: React.FC<PrivacyCheckScreenProps> = ({ onNaviga
         type="file"
         accept="image/*,application/pdf"
         className="hidden"
-        onChange={(e) => handleFileCheck(e.target.files?.[0])}
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = '';
+          handleFileCheck(f);
+        }}
       />
 
       {/* Quick File & Text Scanner */}
