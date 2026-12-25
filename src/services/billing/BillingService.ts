@@ -1,4 +1,5 @@
 import { Capacitor } from '@capacitor/core';
+import { NativePurchases, PURCHASE_TYPE } from '@capgo/native-purchases';
 import type { BillingPlanId, EntitlementState } from '../../types';
 import { PRICING_CONFIG } from '../../config/pricing';
 import { trackEvent } from '../analytics';
@@ -20,11 +21,6 @@ export interface BillingAdapter {
 
 const DEV_STORAGE_KEY = 'safemask_dev_entitlement_v1';
 
-/**
- * Development-only mock billing adapter.
- * Strictly disabled in production builds unless explicitly running in Vite DEV mode.
- * Clearly marks `isProductionVerified: false`.
- */
 class DevMockBillingAdapter implements BillingAdapter {
   readonly name = 'DevMockBillingAdapter';
   readonly isProductionReady = false;
@@ -49,9 +45,7 @@ class DevMockBillingAdapter implements BillingAdapter {
 
   async purchase(planId: BillingPlanId): Promise<PurchaseResult> {
     const plan = PRICING_CONFIG.plans.find((p) => p.id === planId);
-    if (!plan) {
-      return { status: 'error', message: 'Invalid plan ID' };
-    }
+    if (!plan) return { status: 'error', message: 'Invalid plan ID' };
     const entitlement: EntitlementState = {
       isPro: true,
       activePlan: planId,
@@ -64,11 +58,7 @@ class DevMockBillingAdapter implements BillingAdapter {
       // ignore
     }
     trackEvent('pro_conversion', { plan: planId, platform: 'dev_mock', success: true });
-    return {
-      status: 'purchased',
-      entitlement,
-      message: 'DEV_MOCK_ACTIVE',
-    };
+    return { status: 'purchased', entitlement, message: 'DEV_MOCK_ACTIVE' };
   }
 
   async restore(): Promise<PurchaseResult> {
@@ -97,57 +87,145 @@ class DevMockBillingAdapter implements BillingAdapter {
 }
 
 /**
- * Production Store Adapter Skeleton (Apple StoreKit / Google Play Billing / Web Billing).
- * Requires store credentials & RevenueCat/StoreKit plugin keys before real transactions can execute.
- * Does NOT fake production purchases.
+ * Direct StoreKit 2 (iOS) & Google Play Billing (Android) adapter via `@capgo/native-purchases`.
+ * Zero third-party backend required. Gracefully returns `not_configured` if store IAP product IDs
+ * have not yet been published in App Store Connect / Google Play Console.
  */
-class UnconfiguredProductionBillingAdapter implements BillingAdapter {
+class CapacitorNativePurchasesAdapter implements BillingAdapter {
   readonly name: string;
-  readonly isProductionReady = false;
+  readonly isProductionReady = true;
+  private readonly platform: 'ios' | 'android';
 
-  constructor(platform: 'ios' | 'android' | 'web') {
-    this.name =
-      platform === 'ios'
-        ? 'StoreKitAdapter (Awaiting Credentials)'
-        : platform === 'android'
-        ? 'PlayBillingAdapter (Awaiting Credentials)'
-        : 'WebBillingAdapter (Awaiting Credentials)';
+  constructor(platform: 'ios' | 'android') {
+    this.platform = platform;
+    this.name = platform === 'ios' ? 'StoreKit2Adapter' : 'PlayBillingAdapter';
+  }
+
+  private getProductId(planId: BillingPlanId): string | null {
+    const plan = PRICING_CONFIG.plans.find((p) => p.id === planId);
+    if (!plan) return null;
+    return this.platform === 'ios' ? plan.storeProductId.ios : plan.storeProductId.android;
+  }
+
+  private matchPlanId(productIdentifier: string): BillingPlanId | null {
+    for (const p of PRICING_CONFIG.plans) {
+      if (p.storeProductId.ios === productIdentifier || p.storeProductId.android === productIdentifier) {
+        return p.id;
+      }
+    }
+    return null;
   }
 
   async getEntitlement(): Promise<EntitlementState> {
-    return {
-      isPro: false,
-      activePlan: null,
-      source: 'none',
-      isProductionVerified: false,
-    };
+    try {
+      const supported = await NativePurchases.isBillingSupported();
+      if (!supported.isBillingSupported) {
+        return { isPro: false, activePlan: null, source: 'none', isProductionVerified: false };
+      }
+      const { purchases } = await NativePurchases.getPurchases();
+      const matched = (purchases || [])
+        .map((tx) => this.matchPlanId(tx.productIdentifier))
+        .filter((x): x is BillingPlanId => x !== null);
+
+      if (matched.length > 0) {
+        const best: BillingPlanId = matched.includes('lifetime')
+          ? 'lifetime'
+          : matched.includes('yearly')
+          ? 'yearly'
+          : 'weekly';
+        return {
+          isPro: true,
+          activePlan: best,
+          source: this.platform === 'ios' ? 'storekit' : 'play_billing',
+          isProductionVerified: true,
+        };
+      }
+    } catch {
+      // ignore if store unreachable / offline
+    }
+    return { isPro: false, activePlan: null, source: 'none', isProductionVerified: false };
   }
 
-  async purchase(_planId: BillingPlanId): Promise<PurchaseResult> {
-    return {
-      status: 'not_configured',
-      message: 'BILLING_CREDENTIALS_REQUIRED',
-    };
+  async purchase(planId: BillingPlanId): Promise<PurchaseResult> {
+    const productIdentifier = this.getProductId(planId);
+    if (!productIdentifier) return { status: 'error', message: 'Invalid plan ID' };
+
+    try {
+      const supported = await NativePurchases.isBillingSupported();
+      if (!supported.isBillingSupported) {
+        return { status: 'not_configured', message: 'BILLING_UNSUPPORTED' };
+      }
+      const productType = planId === 'lifetime' ? PURCHASE_TYPE.INAPP : PURCHASE_TYPE.SUBS;
+      const tx = await NativePurchases.purchaseProduct({
+        productIdentifier,
+        productType,
+        autoAcknowledgePurchases: true,
+      });
+
+      if (tx && tx.transactionId) {
+        const entitlement: EntitlementState = {
+          isPro: true,
+          activePlan: planId,
+          source: this.platform === 'ios' ? 'storekit' : 'play_billing',
+          isProductionVerified: true,
+        };
+        trackEvent('pro_conversion', { plan: planId, platform: this.platform, success: true });
+        return { status: 'purchased', entitlement };
+      }
+      return { status: 'cancelled' };
+    } catch (err) {
+      const msg = String((err as { message?: string })?.message || '').toLowerCase();
+      if (msg.includes('cancel') || msg.includes('user')) {
+        return { status: 'cancelled' };
+      }
+      if (msg.includes('not found') || msg.includes('invalid product') || msg.includes('unavailable')) {
+        return { status: 'not_configured', message: 'IAP_PRODUCT_PENDING_STORE_SETUP' };
+      }
+      return { status: 'error', message: String((err as { message?: string })?.message || 'Purchase failed') };
+    }
   }
 
   async restore(): Promise<PurchaseResult> {
-    trackEvent('restore_purchases', { success: false });
-    return {
-      status: 'not_configured',
-      message: 'BILLING_CREDENTIALS_REQUIRED',
-    };
+    try {
+      await NativePurchases.restorePurchases();
+      const entitlement = await this.getEntitlement();
+      trackEvent('restore_purchases', { success: entitlement.isPro, platform: this.platform });
+      return {
+        status: entitlement.isPro ? 'purchased' : 'cancelled',
+        entitlement,
+      };
+    } catch {
+      return { status: 'not_configured', message: 'IAP_RESTORE_UNAVAILABLE' };
+    }
+  }
+}
+
+class WebBillingPlaceholderAdapter implements BillingAdapter {
+  readonly name = 'WebBillingAdapter (Awaiting Store Checkout)';
+  readonly isProductionReady = false;
+
+  async getEntitlement(): Promise<EntitlementState> {
+    return { isPro: false, activePlan: null, source: 'none', isProductionVerified: false };
+  }
+
+  async purchase(_planId: BillingPlanId): Promise<PurchaseResult> {
+    return { status: 'not_configured', message: 'STORE_BILLING_REQUIRED' };
+  }
+
+  async restore(): Promise<PurchaseResult> {
+    trackEvent('restore_purchases', { success: false, platform: 'web' });
+    return { status: 'not_configured', message: 'STORE_BILLING_REQUIRED' };
   }
 }
 
 export function createBillingAdapter(): BillingAdapter {
   const isDev = import.meta.env.DEV || import.meta.env.MODE === 'test';
-  if (isDev) {
-    return new DevMockBillingAdapter();
-  }
+  if (isDev) return new DevMockBillingAdapter();
   const platform = Capacitor.getPlatform();
-  if (platform === 'ios') return new UnconfiguredProductionBillingAdapter('ios');
-  if (platform === 'android') return new UnconfiguredProductionBillingAdapter('android');
-  return new UnconfiguredProductionBillingAdapter('web');
+  if (platform === 'ios' || platform === 'android') {
+    return new CapacitorNativePurchasesAdapter(platform);
+  }
+  return new WebBillingPlaceholderAdapter();
 }
 
 export const billingService: BillingAdapter = createBillingAdapter();

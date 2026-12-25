@@ -37,6 +37,7 @@ import { trackEvent } from '../services/analytics';
 import { addHistoryEntry } from '../services/history';
 import { ENABLE_STORE_PAYWALL } from '../config/pricing';
 import { triggerLightHaptic, triggerSuccessHaptic } from '../services/haptics';
+import { pickPhotoNativeOneTap } from '../services/nativeMedia';
 
 interface PrivacyScoreScreenProps {
   isPro: boolean;
@@ -346,6 +347,17 @@ export const PrivacyScoreScreen: React.FC<PrivacyScoreScreenProps> = ({
     }
   };
 
+  const openPickerOneTap = async (source: 'photos' | 'camera' = 'photos') => {
+    const nativeFile = await pickPhotoNativeOneTap(source);
+    if (nativeFile instanceof File) {
+      await handleImport(nativeFile);
+      return;
+    }
+    if (nativeFile === null) return;
+    if (source === 'camera') cameraRef.current?.click();
+    else fileRef.current?.click();
+  };
+
   const handleExport = async (share: boolean) => {
     if (!fixedResult) return;
     setSaveToast(null);
@@ -361,10 +373,13 @@ export const PrivacyScoreScreen: React.FC<PrivacyScoreScreenProps> = ({
 
     if (status === 'downloaded' || status === 'saved' || status === 'shared') {
       triggerSuccessHaptic();
-      setSaveToast({ kind: 'ok', text: t('score.savedSuccess') });
-      // Auto-open SafeMask 2.1 Confirmation Sheet after pressing Save
-      // so users on mobile/desktop ALWAYS see the verified 0 EXIF preview & 9:16 Card CTA!
-      if (!share) {
+      setSaveToast({
+        kind: 'ok',
+        text: status === 'saved' ? t('score.savedToPhotos') : t('score.savedSuccess'),
+      });
+      // On Web/PWA (where `<a download>` may hide in Files), auto-open Preview Sheet.
+      // On Native iOS/Android where Media.savePhoto() saved directly in 1 tap, show clean floating toast only!
+      if (!share && status !== 'saved') {
         setShowSaveSheet(true);
       }
     } else if (status === 'failed') {
@@ -455,7 +470,7 @@ export const PrivacyScoreScreen: React.FC<PrivacyScoreScreenProps> = ({
           <div className="flex items-center justify-center gap-3 pt-1">
             <button
               type="button"
-              onClick={() => fileRef.current?.click()}
+              onClick={() => openPickerOneTap('photos')}
               className="px-5 py-3.5 rounded-2xl btn-primary-2027 font-extrabold text-sm flex items-center gap-2 transition"
             >
               <ImagePlus className="w-4 h-4" />
@@ -463,7 +478,7 @@ export const PrivacyScoreScreen: React.FC<PrivacyScoreScreenProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => cameraRef.current?.click()}
+              onClick={() => openPickerOneTap('camera')}
               className="px-4 py-3.5 rounded-2xl titanium-card text-slate-200 font-semibold text-sm flex items-center gap-2"
             >
               <Camera className="w-4 h-4" />
@@ -581,7 +596,7 @@ export const PrivacyScoreScreen: React.FC<PrivacyScoreScreenProps> = ({
                   type="button"
                   aria-label={t('score.scanAnother')}
                   title={t('score.scanAnother')}
-                  onClick={() => fileRef.current?.click()}
+                  onClick={() => openPickerOneTap('photos')}
                   className="p-2 rounded-xl titanium-card text-luminous-bright hover:border-luminous-bright/60 shrink-0 self-start"
                 >
                   <ImagePlus className="w-4 h-4" />

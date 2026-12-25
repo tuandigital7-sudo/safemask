@@ -123,10 +123,10 @@ describe('SafeMask QA Suite', () => {
 
   describe('3. Monetization & Dev Billing Adapter', () => {
     it('loads configurable pricing plans without hard-coding', () => {
-      expect(PRICING_CONFIG.plans.map((p) => p.id)).toEqual(['weekly', 'yearly', 'lifetime']);
-      expect(PRICING_CONFIG.plans[0].priceUsd).toBe(4.99);
+      expect(PRICING_CONFIG.plans.map((p) => p.id)).toEqual(['lifetime', 'yearly', 'weekly']);
+      expect(PRICING_CONFIG.plans[0].priceUsd).toBe(49.99);
       expect(PRICING_CONFIG.plans[1].priceUsd).toBe(29.99);
-      expect(PRICING_CONFIG.plans[2].priceUsd).toBe(49.99);
+      expect(PRICING_CONFIG.plans[2].priceUsd).toBe(4.99);
     });
 
     it('supports purchase, restore, and reset in DevMockBillingAdapter with honest flags', async () => {

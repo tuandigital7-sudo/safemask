@@ -10,6 +10,7 @@ import {
 import type { ToolRoute } from '../types';
 import { useI18n } from '../i18n/I18nContext';
 import { triggerLightHaptic } from '../services/haptics';
+import { pickPhotoNativeOneTap } from '../services/nativeMedia';
 
 interface HomeScreenProps {
   onOpenTool: (route: ToolRoute) => void;
@@ -45,25 +46,41 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onOpenTool, onOneTapPick
     { route: 'batch-shield', titleKey: 'tool.batchShield.title', art: '/art/card-batch.webp' },
   ];
 
-  const handleOpen = (r: ToolRoute) => {
+  const handleOpen = async (r: ToolRoute) => {
     triggerLightHaptic();
-    if (onOneTapPickFile && ONE_TAP_IMAGE_ROUTES.has(r) && quickPickRef.current) {
-      pendingRouteRef.current = r;
-      quickPickRef.current.value = '';
-      quickPickRef.current.click();
-      return;
+    if (onOneTapPickFile && ONE_TAP_IMAGE_ROUTES.has(r)) {
+      const nativeFile = await pickPhotoNativeOneTap('photos');
+      if (nativeFile instanceof File) {
+        onOneTapPickFile(r, nativeFile);
+        return;
+      }
+      if (nativeFile === null) return; // User cancelled native picker cleanly
+      if (quickPickRef.current) {
+        pendingRouteRef.current = r;
+        quickPickRef.current.value = '';
+        quickPickRef.current.click();
+        return;
+      }
     }
     onOpenTool(r);
   };
 
-  const handleCameraScore = (e: React.MouseEvent) => {
+  const handleCameraScore = async (e: React.MouseEvent) => {
     e.stopPropagation();
     triggerLightHaptic();
-    if (onOneTapPickFile && quickCameraRef.current) {
-      pendingRouteRef.current = 'privacy-score';
-      quickCameraRef.current.value = '';
-      quickCameraRef.current.click();
-      return;
+    if (onOneTapPickFile) {
+      const nativeFile = await pickPhotoNativeOneTap('camera');
+      if (nativeFile instanceof File) {
+        onOneTapPickFile('privacy-score', nativeFile);
+        return;
+      }
+      if (nativeFile === null) return;
+      if (quickCameraRef.current) {
+        pendingRouteRef.current = 'privacy-score';
+        quickCameraRef.current.value = '';
+        quickCameraRef.current.click();
+        return;
+      }
     }
     onOpenTool('privacy-score');
   };

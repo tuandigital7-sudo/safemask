@@ -1,6 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import { Filesystem, Directory } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
+import { saveImageDirectlyToPhotosNative } from '../services/nativeMedia';
 import type { RedactionBox, RedactionStroke, WatermarkConfig } from '../types';
 
 export interface CropRect {
@@ -740,6 +741,11 @@ export async function saveFileToDevice(
   title = 'Save Protected File'
 ): Promise<SaveResultStatus> {
   if (Capacitor.isNativePlatform()) {
+    // True 1-Tap Save directly into iPhone Camera Roll / Android Gallery (NO Share Sheet!)
+    if (blob.type.startsWith('image/')) {
+      const savedDirect = await saveImageDirectlyToPhotosNative(blob, filename);
+      if (savedDirect) return 'saved';
+    }
     const res = await shareOrDownloadFile(blob, filename, title);
     return res === 'shared' ? 'saved' : res;
   }

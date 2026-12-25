@@ -5,6 +5,9 @@ PODS:
     - Capacitor
   - CapacitorCamera (7.0.5):
     - Capacitor
+  - CapacitorCommunityMedia (8.0.1):
+    - Capacitor
+    - SDWebImage
   - CapacitorCordova (7.6.10)
   - CapacitorFilesystem (7.1.9):
     - Capacitor
@@ -15,21 +18,29 @@ PODS:
     - Capacitor
   - CapacitorStatusBar (7.0.6):
     - Capacitor
+  - CapgoNativePurchases (7.15.0):
+    - Capacitor
   - IONFilesystemLib (1.1.4)
+  - SDWebImage (5.21.7):
+    - SDWebImage/Core (= 5.21.7)
+  - SDWebImage/Core (5.21.7)
 
 DEPENDENCIES:
   - "Capacitor (from `../../node_modules/@capacitor/ios`)"
   - "CapacitorApp (from `../../node_modules/@capacitor/app`)"
   - "CapacitorCamera (from `../../node_modules/@capacitor/camera`)"
+  - "CapacitorCommunityMedia (from `../../node_modules/@capacitor-community/media`)"
   - "CapacitorCordova (from `../../node_modules/@capacitor/ios`)"
   - "CapacitorFilesystem (from `../../node_modules/@capacitor/filesystem`)"
   - "CapacitorShare (from `../../node_modules/@capacitor/share`)"
   - "CapacitorSplashScreen (from `../../node_modules/@capacitor/splash-screen`)"
   - "CapacitorStatusBar (from `../../node_modules/@capacitor/status-bar`)"
+  - "CapgoNativePurchases (from `../../node_modules/@capgo/native-purchases`)"
 
 SPEC REPOS:
   trunk:
     - IONFilesystemLib
+    - SDWebImage
 
 EXTERNAL SOURCES:
   Capacitor:
@@ -38,6 +49,8 @@ EXTERNAL SOURCES:
     :path: "../../node_modules/@capacitor/app"
   CapacitorCamera:
     :path: "../../node_modules/@capacitor/camera"
+  CapacitorCommunityMedia:
+    :path: "../../node_modules/@capacitor-community/media"
   CapacitorCordova:
     :path: "../../node_modules/@capacitor/ios"
   CapacitorFilesystem:
@@ -48,18 +61,23 @@ EXTERNAL SOURCES:
     :path: "../../node_modules/@capacitor/splash-screen"
   CapacitorStatusBar:
     :path: "../../node_modules/@capacitor/status-bar"
+  CapgoNativePurchases:
+    :path: "../../node_modules/@capgo/native-purchases"
 
 SPEC CHECKSUMS:
   Capacitor: 6f16b88ca74aa4989d59b02844658455bdab9af2
   CapacitorApp: 6b89831465d6bc99bc89779b1b7f5327e33011ce
   CapacitorCamera: fdbf24f93bc44ca13c4209866368a1972349d3d2
+  CapacitorCommunityMedia: a3ee57c1452d352d8013e5bff2668f7154b379a4
   CapacitorCordova: 33313bf8891d44741970e16534be781ff3caa00a
   CapacitorFilesystem: a547af7d8cbbd4ee11486aae9bfff8c4cfcbc0ae
   CapacitorShare: 14b5d7f0a2c6de86dcad8995da80fb707ee32f62
   CapacitorSplashScreen: b3d12b4324d93ce605fe57f05a199ade7f26189e
   CapacitorStatusBar: a3acb591ff56301e28aa1a01791ba74a8e1faabb
+  CapgoNativePurchases: ef897d94ae92928f168b74e1e2c4deb38168f209
   IONFilesystemLib: e6610c2b260d15e4b9cb9d5e37a87095479b669e
+  SDWebImage: e9fc87c1aab89a8ab1bbd74eba378c6f53be8abf
 
-PODFILE CHECKSUM: fbfa7c9885fbb088e51c8c646e2454fb8b793d35
+PODFILE CHECKSUM: 8115fee96848c014841c8961ed42b893a40cdc80
 
 COCOAPODS: 1.15.2

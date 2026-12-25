@@ -7,7 +7,7 @@
  * 100% offline launch or uploads any user data.
  */
 
-export const CURRENT_BUNDLE_VERSION = '2.1.0-2027.2';
+export const CURRENT_BUNDLE_VERSION = '2.2.0-2027.3';
 const OTA_LAST_HASH_KEY = 'safemask_ota_bundle_hash_v2';
 
 export interface OtaManifest {

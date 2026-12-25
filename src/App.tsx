@@ -15,6 +15,7 @@ import type { EntitlementState, MainTab, RedactionBox, ToolRoute } from './types
 import { useI18n } from './i18n/I18nContext';
 import { SUPPORTED_LANGUAGES, getLanguageMeta } from './i18n/languages';
 import { SafeMaskLogo } from './components/Logo';
+import { LaunchSplash } from './components/LaunchSplash';
 import { Onboarding } from './components/Onboarding';
 import { HomeScreen } from './screens/HomeScreen';
 import { HistoryScreen } from './screens/HistoryScreen';
@@ -54,6 +55,7 @@ interface BeforeInstallPromptEvent extends Event {
 
 export const App: React.FC = () => {
   const { t, lang, setLang } = useI18n();
+  const [showSplash, setShowSplash] = useState(true);
   const [showLangSheet, setShowLangSheet] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState<boolean>(() => {
     try {
@@ -148,6 +150,10 @@ export const App: React.FC = () => {
     setInstallPrompt(null);
   };
 
+  if (showSplash) {
+    return <LaunchSplash onDone={() => setShowSplash(false)} />;
+  }
+
   if (showOnboarding) {
     return <Onboarding onComplete={completeOnboarding} />;
   }
@@ -208,7 +214,7 @@ export const App: React.FC = () => {
               {t('app.name')}
             </span>
             <span className="px-2 py-0.5 rounded-full bg-emeraldbrand/15 border border-luminous-bright/35 text-[10px] font-black text-emeraldbrand-bright tracking-wider">
-              2.1
+              2.2
             </span>
           </div>
         )}
@@ -224,7 +230,7 @@ export const App: React.FC = () => {
               PWA
             </button>
           )}
-          {ENABLE_STORE_PAYWALL && (
+          {ENABLE_STORE_PAYWALL && route !== 'paywall' && (
             <button
               type="button"
               onClick={() => openTool('paywall')}
