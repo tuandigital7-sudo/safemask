@@ -28,14 +28,19 @@ export const PaywallScreen: React.FC<PaywallScreenProps> = ({
   const [selectedPlan, setSelectedPlan] = useState<BillingPlanId>('lifetime');
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [livePrices, setLivePrices] = useState<Partial<Record<BillingPlanId, string>>>({});
 
   useEffect(() => {
     trackEvent('paywall_view');
+    billingService.getLocalizedPrices?.().then((p) => {
+      if (p && Object.keys(p).length > 0) setLivePrices(p);
+    });
   }, []);
 
   const lifetimePlan = PRICING_CONFIG.plans.find((p) => p.id === 'lifetime')!;
   const subPlans = PRICING_CONFIG.plans.filter((p) => p.id !== 'lifetime');
   const activePlanObj = PRICING_CONFIG.plans.find((p) => p.id === selectedPlan) || lifetimePlan;
+  const priceOf = (planId: BillingPlanId, fallback: string) => livePrices[planId] || fallback;
 
   const handlePurchase = async () => {
     triggerLightHaptic();
@@ -94,9 +99,9 @@ export const PaywallScreen: React.FC<PaywallScreenProps> = ({
 
   const ctaLabel =
     selectedPlan === 'lifetime'
-      ? `${t('paywall.ctaLifetime')} — ${lifetimePlan.displayPrice}`
+      ? `${t('paywall.ctaLifetime')} — ${priceOf('lifetime', lifetimePlan.displayPrice)}`
       : selectedPlan === 'yearly'
-      ? `${t('paywall.ctaYearly')} — ${activePlanObj.displayPrice}`
+      ? `${t('paywall.ctaYearly')} — ${priceOf('yearly', activePlanObj.displayPrice)}`
       : t('paywall.ctaWeekly');
 
   return (
@@ -159,7 +164,7 @@ export const PaywallScreen: React.FC<PaywallScreenProps> = ({
           </div>
           <div className="text-end shrink-0">
             <div className="text-2xl font-black text-emeraldbrand-bright leading-none">
-              {lifetimePlan.displayPrice}
+              {priceOf('lifetime', lifetimePlan.displayPrice)}
             </div>
             <div className="text-[10px] font-bold text-slate-300 mt-1">
               {t('paywall.oneTime')}
@@ -197,7 +202,7 @@ export const PaywallScreen: React.FC<PaywallScreenProps> = ({
                 )}
               </div>
               <div className="text-lg font-black text-white mt-1 leading-tight">
-                {plan.displayPrice}
+                {priceOf(plan.id, plan.displayPrice)}
               </div>
               <div className="text-[10px] text-slate-300/85 leading-snug mt-0.5">
                 {t(plan.periodKey)}
@@ -243,21 +248,27 @@ export const PaywallScreen: React.FC<PaywallScreenProps> = ({
             {t('paywall.restore')}
           </button>
           <span>•</span>
-          <button
-            type="button"
-            onClick={() => onNavigate('legal-terms')}
+          <a
+            href="https://www.apple.com/legal/internet-services/itunes/dev/stdeula/"
+            target="_blank"
+            rel="noopener noreferrer"
             className="hover:text-white underline whitespace-nowrap"
           >
-            {t('settings.terms')}
-          </button>
+            {t('settings.terms')} (EULA)
+          </a>
           <span>•</span>
-          <button
-            type="button"
-            onClick={() => onNavigate('legal-privacy')}
+          <a
+            href="https://safemask.tuandigital.vn/privacy/"
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={(e) => {
+              e.preventDefault();
+              onNavigate('legal-privacy');
+            }}
             className="hover:text-white underline whitespace-nowrap"
           >
             {t('settings.privacyPolicy')}
-          </button>
+          </a>
         </div>
 
         {entitlement.isPro && entitlement.source === 'dev_mock' && (
@@ -271,7 +282,9 @@ export const PaywallScreen: React.FC<PaywallScreenProps> = ({
           </button>
         )}
 
-        <p className="text-[10.5px] text-center text-slate-500">{t('paywall.termsNote')}</p>
+        <p className="text-[10px] text-center text-slate-500 leading-snug px-1">
+          {t('paywall.termsNote')} Payment is charged to your Apple ID at confirmation. Subscriptions auto-renew unless cancelled at least 24 hours before the end of the current period.
+        </p>
       </div>
     </div>
   );

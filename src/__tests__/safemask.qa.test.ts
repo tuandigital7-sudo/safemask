@@ -351,6 +351,19 @@ describe('SafeMask QA Suite', () => {
       drawFinder(40, 40, 4);
       drawFinder(124, 40, 4);
       drawFinder(40, 124, 4);
+      // Add realistic QR data modules inside the grid so interior density matches real QR codes (~35-55%)
+      for (let my = 0; my < 28; my++) {
+        for (let mx = 0; mx < 28; mx++) {
+          if ((mx < 8 && my < 8) || (mx > 19 && my < 8) || (mx < 8 && my > 19)) continue;
+          if ((mx * 7 + my * 13) % 2 === 0) {
+            for (let py = 0; py < 4; py++) {
+              for (let px = 0; px < 4; px++) {
+                gray[(40 + my * 4 + py) * W + (40 + mx * 4 + px)] = 15;
+              }
+            }
+          }
+        }
+      }
 
       const found = scanQrFinderBoxesFromGrayscale(gray, W, H);
       expect(found.length).toBe(1);
@@ -389,6 +402,52 @@ describe('SafeMask QA Suite', () => {
       drawFinder(200, 60, 3);
 
       expect(scanQrFinderBoxesFromGrayscale(gray, W, H).length).toBe(0);
+    });
+
+    it('rejects faint low-contrast circular watermarks and sparse bank-receipt regions', () => {
+      const W = 240;
+      const H = 240;
+      const gray = new Uint8Array(W * H).fill(242);
+      // Faint green-ish lotus watermark L-shape (contrast < 40) + empty white interior
+      const drawFaint = (ox: number, oy: number, mod = 4) => {
+        for (let my = 0; my < 7; my++) {
+          for (let mx = 0; mx < 7; mx++) {
+            const isBorder = mx === 0 || mx === 6 || my === 0 || my === 6;
+            const isCore = mx >= 2 && mx <= 4 && my >= 2 && my <= 4;
+            const val = isBorder || isCore ? 208 : 242;
+            for (let py = 0; py < mod; py++) {
+              for (let px = 0; px < mod; px++) {
+                gray[(oy + my * mod + py) * W + (ox + mx * mod + px)] = val;
+              }
+            }
+          }
+        }
+      };
+      drawFaint(40, 40, 4);
+      drawFaint(130, 40, 4);
+      drawFaint(40, 130, 4);
+      expect(scanQrFinderBoxesFromGrayscale(gray, W, H).length).toBe(0);
+
+      // Even high-contrast L-shape corners with empty white interior (receipt table) must be rejected
+      const grayEmpty = new Uint8Array(W * H).fill(245);
+      const drawStrong = (ox: number, oy: number, mod = 4) => {
+        for (let my = 0; my < 7; my++) {
+          for (let mx = 0; mx < 7; mx++) {
+            const isBorder = mx === 0 || mx === 6 || my === 0 || my === 6;
+            const isCore = mx >= 2 && mx <= 4 && my >= 2 && my <= 4;
+            const val = isBorder || isCore ? 20 : 245;
+            for (let py = 0; py < mod; py++) {
+              for (let px = 0; px < mod; px++) {
+                grayEmpty[(oy + my * mod + py) * W + (ox + mx * mod + px)] = val;
+              }
+            }
+          }
+        }
+      };
+      drawStrong(40, 40, 4);
+      drawStrong(130, 40, 4);
+      drawStrong(40, 130, 4);
+      expect(scanQrFinderBoxesFromGrayscale(grayEmpty, W, H).length).toBe(0);
     });
 
     it('deduplicates overlapping Vision + OCR boxes prioritizing Vision', () => {

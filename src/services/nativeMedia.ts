@@ -21,6 +21,7 @@ export async function pickPhotoNativeOneTap(
       source: source === 'camera' ? CameraSource.Camera : CameraSource.Photos,
       resultType: CameraResultType.Uri,
       quality: 96,
+      allowEditing: false,
       correctOrientation: true,
       promptLabelCancel: 'Cancel',
     });

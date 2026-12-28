@@ -14,6 +14,7 @@ export interface BillingAdapter {
   readonly name: string;
   readonly isProductionReady: boolean;
   getEntitlement(): Promise<EntitlementState>;
+  getLocalizedPrices?(): Promise<Partial<Record<BillingPlanId, string>>>;
   purchase(planId: BillingPlanId): Promise<PurchaseResult>;
   restore(): Promise<PurchaseResult>;
   resetDevMock?(): Promise<EntitlementState>;
@@ -114,6 +115,33 @@ class CapacitorNativePurchasesAdapter implements BillingAdapter {
       }
     }
     return null;
+  }
+
+  async getLocalizedPrices(): Promise<Partial<Record<BillingPlanId, string>>> {
+    const out: Partial<Record<BillingPlanId, string>> = {};
+    try {
+      const supported = await NativePurchases.isBillingSupported();
+      if (!supported.isBillingSupported) return out;
+      const inappIds = PRICING_CONFIG.plans
+        .filter((p) => p.id === 'lifetime')
+        .map((p) => (this.platform === 'ios' ? p.storeProductId.ios : p.storeProductId.android));
+      const subIds = PRICING_CONFIG.plans
+        .filter((p) => p.id !== 'lifetime')
+        .map((p) => (this.platform === 'ios' ? p.storeProductId.ios : p.storeProductId.android));
+
+      const [inappRes, subRes] = await Promise.all([
+        NativePurchases.getProducts({ productIdentifiers: inappIds, productType: PURCHASE_TYPE.INAPP }).catch(() => ({ products: [] })),
+        NativePurchases.getProducts({ productIdentifiers: subIds, productType: PURCHASE_TYPE.SUBS }).catch(() => ({ products: [] })),
+      ]);
+
+      for (const prod of [...(inappRes.products || []), ...(subRes.products || [])]) {
+        const planId = this.matchPlanId(prod.identifier);
+        if (planId && prod.priceString) out[planId] = prod.priceString;
+      }
+    } catch {
+      // keep fallback displayPrice
+    }
+    return out;
   }
 
   async getEntitlement(): Promise<EntitlementState> {

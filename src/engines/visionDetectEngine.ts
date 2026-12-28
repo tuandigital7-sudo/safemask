@@ -98,6 +98,66 @@ function scanSinglePolarityQr(
     return { cy: y - total / 2, unit };
   };
 
+  // Verify BOTH diagonals of a candidate finder center follow 1:1:3:1:1 with real contrast!
+  // Eliminates bank-receipt circular watermarks, text rows, icons, and table lines.
+  const verifyDiagonal = (cx: number, cy: number, dx: number, dy: number, maxCount: number): boolean => {
+    const state = [0, 0, 0, 0, 0];
+    let step = 0;
+    const sample = (s: number) => {
+      const px = Math.round(cx + dx * s);
+      const py = Math.round(cy + dy * s);
+      if (px < 0 || py < 0 || px >= width || py >= height) return -1;
+      return gray[py * width + px];
+    };
+    let darkSum = 0, darkN = 0, lightSum = 0, lightN = 0;
+
+    // Center dark
+    while (step <= maxCount) {
+      const v = sample(step);
+      if (v < 0 || v >= threshold) break;
+      state[2]++; darkSum += v; darkN++; step++;
+    }
+    let bstep = 1;
+    while (bstep <= maxCount) {
+      const v = sample(-bstep);
+      if (v < 0 || v >= threshold) break;
+      state[2]++; darkSum += v; darkN++; bstep++;
+    }
+    if (state[2] < 2) return false;
+
+    // Forward light + dark
+    let f = step;
+    while (f <= maxCount * 2) {
+      const v = sample(f);
+      if (v < 0 || v < threshold) break;
+      state[3]++; lightSum += v; lightN++; f++;
+    }
+    while (f <= maxCount * 3) {
+      const v = sample(f);
+      if (v < 0 || v >= threshold) break;
+      state[4]++; darkSum += v; darkN++; f++;
+    }
+
+    // Backward light + dark
+    let b = bstep;
+    while (b <= maxCount * 2) {
+      const v = sample(-b);
+      if (v < 0 || v < threshold) break;
+      state[1]++; lightSum += v; lightN++; b++;
+    }
+    while (b <= maxCount * 3) {
+      const v = sample(-b);
+      if (v < 0 || v >= threshold) break;
+      state[0]++; darkSum += v; darkN++; b++;
+    }
+
+    if (!checkRatio(state)) return false;
+    // Strong real finder contrast required (rejects faint bank-receipt watermarks!)
+    if (darkN === 0 || lightN === 0) return false;
+    const contrast = lightSum / lightN - darkSum / darkN;
+    return contrast >= 60;
+  };
+
   for (let row = 2; row < height - 2; row += 2) {
     const counts = [0, 0, 0, 0, 0];
     let curState = 0;
@@ -115,18 +175,22 @@ function scanSinglePolarityQr(
             if (unit) {
               const total = counts[0] + counts[1] + counts[2] + counts[3] + counts[4];
               const cx = Math.round(col - total / 2);
-              const vert = verifyVertical(
-                row,
-                Math.max(0, Math.min(width - 1, cx)),
-                Math.ceil(counts[2] * 1.5)
-              );
+              const clampedCx = Math.max(0, Math.min(width - 1, cx));
+              const vert = verifyVertical(row, clampedCx, Math.ceil(counts[2] * 1.5));
               if (vert) {
-                const modSize = (unit + vert.unit) / 2;
-                const dup = centers.find(
-                  (c) => Math.hypot(c.cx - cx, c.cy - vert.cy) < modSize * 5
-                );
-                if (!dup) {
-                  centers.push({ cx, cy: vert.cy, modSize });
+                const cyRounded = Math.round(vert.cy);
+                const maxD = Math.ceil(Math.max(counts[2], unit * 3) * 1.6);
+                if (
+                  verifyDiagonal(clampedCx, cyRounded, 1, 1, maxD) &&
+                  verifyDiagonal(clampedCx, cyRounded, 1, -1, maxD)
+                ) {
+                  const modSize = (unit + vert.unit) / 2;
+                  const dup = centers.find(
+                    (c) => Math.hypot(c.cx - cx, c.cy - vert.cy) < modSize * 5
+                  );
+                  if (!dup) {
+                    centers.push({ cx, cy: vert.cy, modSize });
+                  }
                 }
               }
             }
@@ -199,8 +263,26 @@ function scanSinglePolarityQr(
         const bh = maxY - minY;
         const aspect = bw / Math.max(1, bh);
         const areaRatio = (bw * bh) / Math.max(1, width * height);
-        // Reject degenerate full-frame boxes (> 90% of entire image)
-        if (aspect > 0.72 && aspect < 1.38 && bw > avgMod * 14 && areaRatio <= 0.9) {
+        // Reject oversized false positives & sparse bank-receipt text areas
+        if (aspect > 0.72 && aspect < 1.38 && bw > avgMod * 14 && areaRatio <= 0.45) {
+          // Check interior dark-pixel density (real QR codes are dense checkerboards: ~18%-78% dark)
+          let darkPx = 0;
+          let totPx = 0;
+          const xStart = Math.max(0, Math.floor(minX));
+          const yStart = Math.max(0, Math.floor(minY));
+          const xEnd = Math.min(width, Math.ceil(maxX));
+          const yEnd = Math.min(height, Math.ceil(maxY));
+          const stride = Math.max(1, Math.floor(Math.min(bw, bh) / 48));
+          for (let yy = yStart; yy < yEnd; yy += stride) {
+            for (let xx = xStart; xx < xEnd; xx += stride) {
+              if (gray[yy * width + xx] < threshold) darkPx++;
+              totPx++;
+            }
+          }
+          const density = totPx > 0 ? darkPx / totPx : 0;
+          if (density < 0.16 || density > 0.80) {
+            continue;
+          }
           used.add(i);
           used.add(j);
           used.add(k);
